@@ -1,6 +1,8 @@
-# SFT 与 OPD 的 test 评测（v1）
+# 结果：SFT 与 OPD 的 test 评测（v1）
 
-本文报告 SFT 与 OPD 两种方法训练的 0.8B 学生在 1,000 件 test 商品上的最终评测：广告质量（pairwise + Bradley–Terry）和事实准确性（rubric）。实验方案见 [SFT 与 OPD 实验方案](sft_opd_experiment_plan.md)，训练过程见[训练报告](../results/training/formal_v1_report.md)。状态截至 **2026-11-24**。
+[English](results.md) | **简体中文**
+
+本文报告 SFT 与 OPD 两种方法训练的 0.8B 学生在 1,000 件 test 商品上的最终评测：广告质量（pairwise + Bradley–Terry）和事实准确性（rubric）。训练见[训练](training.zh-CN.md)，评测方法见[评测](evaluation.zh-CN.md)。状态截至 **2026-11-24**。
 
 ## 1. 结论
 
@@ -17,7 +19,7 @@
 - **事实准确性：** 在单种子下，OPD 在四个规模上的冲突率都低于 SFT，其中 1k、2k 的差距显著，8k 在边界上。
 - **训练本身效果明显：** 两种方法训练 1k 后，对训练前学生的胜率约为 0.88，冲突率从 17.9% 降到 7.7%–11.4%。数据越多，两项都越好，但提升逐渐变慢。离 397B 老师仍有差距：老师对 SFT 8k 的胜率为 0.67，冲突率为 2.8%。
 
-判定规则按方案第 6.4 节事先确定：区间不包含"没有差别"（胜率 0.5、冲突率差 0）才下结论。两种方法都只训练了 1 个种子，区间只反映商品抽样的波动，不反映重新训练带来的波动。2k 和 8k 上 3 到 5 个百分点的胜率差，以及 2 到 4 个百分点的冲突率差，都有可能来自训练随机性。
+判定规则事先确定（[评测](evaluation.zh-CN.md)第 9 节）：区间不包含"没有差别"（胜率 0.5、冲突率差 0）才下结论。两种方法都只训练了 1 个种子，区间只反映商品抽样的波动，不反映重新训练带来的波动。2k 和 8k 上 3 到 5 个百分点的胜率差，以及 2 到 4 个百分点的冲突率差，都有可能来自训练随机性。
 
 ## 2. 评测设置
 
@@ -32,7 +34,7 @@
 
 截断的广告保留原文，照常参与评测。生成失败按"判负"处理，但本次没有失败。
 
-**评委**：两项评测都用 DeepSeek（`deepseek-flash`）。它是 pairwise 和 rubric 校准中一致率最高的评委，选择依据分别见[四评委对比](../results/pairwise/comparison/report.md)和 [rubric 人机一致率报告](rubric_judge_agreement.md)。DeepSeek 与学生、老师不属于同一个模型家族。
+**评委**：两项评测都用 DeepSeek（`deepseek-flash`）。它是 pairwise 和 rubric 校准中一致率最高的评委，选择依据见[评测](evaluation.zh-CN.md)第 5 节和[四评委对比](../results/pairwise/comparison/report.md)。DeepSeek 与学生、老师不属于同一个模型家族。
 
 **设计先于结果**：比较设计（[test_sft_opd_v1.toml](../configs/eval/bt/test_sft_opd_v1.toml)）在任何 test 评委判断之前提交（`e1c2057`）。本次评测没有回头修改设计、规则或评委配置。
 
@@ -51,7 +53,7 @@
   | 参照 | 老师对 SFT 8k、老师对 OPD 8k | 2 |
 
 - **记分**：每对的两个顺序取平均。两次都赢记 1，两次结论相反记 0.5（算作平），两次都输记 0。
-- **Bradley–Terry 拟合**：以 `base` 为 0 分，分差 1 对应 73% 的预期胜率。每组加 0.5 个虚拟平局；按商品 bootstrap 2,000 次。链路说明见 [Bradley–Terry 评测链路](bradley_terry_eval.md)。
+- **Bradley–Terry 拟合**：以 `base` 为 0 分，分差 1 对应 73% 的预期胜率。每组加 0.5 个虚拟平局；按商品 bootstrap 2,000 次。方法见[评测](evaluation.zh-CN.md)第 7 节。
 
 **评委运行情况**：32,000 次调用全部成功，没有失败或重试。两个顺序结论一致的占 73.7%；这些系统水平接近，平局本来就多。首位选择率为 49.5%，评委没有偏向先看到的广告。
 
@@ -101,7 +103,7 @@
 
 ### 4.1 方法
 
-- **协议**：`rubric-v0.2` 的 `factual_support`（规则见 [rubric v0.2](individual_rubric_v0.2.md)）。评委看到与生成时相同的商品资料和一条广告，判断广告是否与资料冲突，判为冲突时要引用两边的原文。
+- **协议**：`rubric-v0.2` 的 `factual_support`（规则见 [rubric v0.2](rubric.zh-CN.md)）。评委看到与生成时相同的商品资料和一条广告，判断广告是否与资料冲突，判为冲突时要引用两边的原文。
 - **规模**：10 个系统的 10,000 条广告在同一次运行中判完，评委、商品集合都相同。10,000 次调用全部一次成功。
 - **区间**：冲突率和两两差都按商品 bootstrap。每个系统在每件商品上只有一条广告，结果非 0 即 1，所以 bootstrap 分布可以精确算出，不用抽样（`rubric_metrics.py`，`metrics.json` 里记为 `"method": "exact"`）。早先版本用 10,000 次抽样，8k 的差值区间因抽样误差得到 [−3.8, −0.1]，精确值是 [−3.8, 0.0]。
 
@@ -143,11 +145,11 @@
 - SFT 的冲突率随数据量逐渐下降，1k 到 8k 下降了 3.4 个百分点。即使到了 8k，SFT 的冲突率（8.0%）仍与 OPD 1k（7.7%）相当。
 - 相邻两档之间的冲突率差，两种方法都不显著。
 
-**解读限制**：这些是评委判出的冲突率，不是人工标签。在 gold 的 130 条人工样本上，这个评委只抓到 18 条人工冲突中的 12 条（[rubric 人机一致率报告](rubric_judge_agreement.md)），所以绝对冲突率偏低，适合比较系统之间的高低。评委主要在 qwen_local 那类错误上验证过。
+**解读限制**：这些是评委判出的冲突率，不是人工标签。在 gold 的 130 条人工样本上，这个评委只抓到 18 条人工冲突中的 12 条（[评测](evaluation.zh-CN.md)第 5.2 节），所以绝对冲突率偏低，适合比较系统之间的高低。评委主要在 qwen_local 那类错误上验证过。
 
 ## 5. 两项结果之间的关系
 
-pairwise 评委只看广告文字、看不到商品资料，因此无法发现编造或与资料冲突的内容。一条写得更具体、更吸引人但与资料冲突的广告，可能在 pairwise 中获胜，而在 rubric 中被判为冲突。这一点与观察到的现象一致：SFT 胜率更高，同时冲突更多。训练笔记的冒烟测试中也记录过 SFT 编造信息的例子（[训练实验杂记](training_notes.md)）。
+pairwise 评委只看广告文字、看不到商品资料，因此无法发现编造或与资料冲突的内容。一条写得更具体、更吸引人但与资料冲突的广告，可能在 pairwise 中获胜，而在 rubric 中被判为冲突。这一点与观察到的现象一致：SFT 胜率更高，同时冲突更多。训练前的冒烟测试中也记录过 SFT 编造信息的例子（[训练](training.zh-CN.md)第 8 节）。
 
 这是一种可能的解释，本报告没有验证它。要检验，可以看同一商品上 SFT 赢了 pairwise、却被 rubric 判为冲突的样本有多少、是什么类型。
 
@@ -175,16 +177,16 @@ token 用量：pairwise 约 1,490 万输入、200 万输出；rubric 约 1,030 �
 
 不调用 API、只重算统计：
 
-```sh
+```bash
 PYTHONPATH=src .venv/bin/python scripts/summarize_bt.py --design configs/eval/bt/test_sft_opd_v1.toml \
-  --results results/pairwise/deepseek41_test_sft_opd_v1/results.jsonl
+  --results results/pairwise/deepseek41_test_sft_opd_v1/results.jsonl --output-dir /tmp/bt_check
 ```
 
 rubric 的统计可以从已提交的结果重算：
 
-```sh
+```bash
 PYTHONPATH=src .venv/bin/python scripts/summarize_rubric.py --run-dir results/rubric/deepseek41_rubric_v1_test \
-  --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b
+  --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --output /tmp/rubric_check.json
 ```
 
 当前的 `metrics.json` 就是这样用精确区间重算的；评委判断（`results.jsonl`）没有变。重新调用评委不保证得到相同的判断。
