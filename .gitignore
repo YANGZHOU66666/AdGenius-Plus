@@ -17,11 +17,5 @@ data/**/.pairwise_*.lock
 data/**/.rubric_*.lock
 results/**/.run.lock
 
-# Share only final human labels; keep original labels and review history local.
-/deprecated/artifacts/eval/gold_review/
-/deprecated/**/pairwise_annotations_*.jsonl
-
-# Bulky retired runtime outputs and unused raw downloads stay local.
-deprecated/artifacts/eval/gold_generation/
-deprecated/artifacts/eval/pairwise/
-deprecated/data/raw/
+# Retired material is kept locally only, not in Git.
+/deprecated/
