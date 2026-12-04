@@ -9,7 +9,7 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 
 两种方法都用先经人工标签校准过的 LLM 评委评测：pairwise 评委评广告质量，再用 Bradley–Terry 模型汇总；rubric 评委检查广告是否与商品资料矛盾。
 
-📄 论文初稿：[docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · 完整 test 评测报告：[docs/test_evaluation_v1.md](docs/test_evaluation_v1.md)
+📄 论文初稿：[docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · 完整 test 评测结果：[docs/results.zh-CN.md](docs/results.zh-CN.md)
 
 ## 主要结果
 
@@ -35,10 +35,10 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 
 | 评委 | 测什么 | 与人工的一致程度 | 说明 |
 |---|---|---|---|
-| Pairwise（DeepSeek，A/B 两个顺序） | 两条广告哪条更好 | 100 对校准样本上一致率 83.5% | [pairwise_llm_judge.md](docs/pairwise_llm_judge.md)、[四评委对比](results/pairwise/comparison/report.md) |
-| Rubric（DeepSeek） | 广告是否与商品资料矛盾（`factual_support`） | 130 条广告上准确率 0.938，Cohen's κ 0.716 | [rubric_llm_judge.md](docs/rubric_llm_judge.md)、[一致率报告](docs/rubric_judge_agreement.md)、[rubric v0.2](docs/individual_rubric_v0.2.md) |
+| Pairwise（DeepSeek，A/B 两个顺序） | 两条广告哪条更好 | 100 对校准样本上一致率 83.5% | [评测](docs/evaluation.zh-CN.md)、[四评委对比](results/pairwise/comparison/report.md) |
+| Rubric（DeepSeek） | 广告是否与商品资料矛盾（`factual_support`） | 130 条广告上准确率 0.938，Cohen's κ 0.716 | [评测](docs/evaluation.zh-CN.md)、[rubric v0.2](docs/rubric.zh-CN.md) |
 
-Bradley–Terry 的比较设计在任何 test 评委判断之前提交（[configs/eval/bt/test_sft_opd_v1.toml](configs/eval/bt/test_sft_opd_v1.toml)，方法见 [docs/bradley_terry_eval.md](docs/bradley_terry_eval.md)）。
+Bradley–Terry 的比较设计在任何 test 评委判断之前提交（[configs/eval/bt/test_sft_opd_v1.toml](configs/eval/bt/test_sft_opd_v1.toml)，方法见 [docs/evaluation.zh-CN.md](docs/evaluation.zh-CN.md)）。
 
 ## 流程
 
@@ -73,10 +73,22 @@ data/           划分、商品、校准（gold）集、训练数据、test 比�
 results/        逐条评委结果、统计和报告；训练输出和生成结果
 docs/           方法、报告和论文初稿
 tests/          离线测试
-deprecated/     退役的试跑和旧数据，保留来源记录
 ```
 
-`artifacts/`（调用日志、缓存、checkpoint）和 `.env` 只在本地，不进 Git。数据索引见 [data/README.md](data/README.md)，结果索引见 [results/README.md](results/README.md)。
+`artifacts/`（调用日志、缓存、checkpoint）、`deprecated/`（退役的试跑和旧数据）和 `.env` 只在本地，不进 Git。数据索引见 [data/README.md](data/README.md)，结果索引见 [results/README.md](results/README.md)。
+
+## 文档
+
+每篇文档都有中英文两版。
+
+| 文档 | 内容 |
+|---|---|
+| [数据](docs/data.zh-CN.md) | 原始数据、划分、训练数据、老师广告、ID 关联、哪些能重建 |
+| [评测](docs/evaluation.zh-CN.md) | gold 集、人工标注、评委及其校准、test 设计、Bradley–Terry、下结论的规则 |
+| [Rubric](docs/rubric.zh-CN.md) | `factual_support` 的标注规则和边界情况 |
+| [训练](docs/training.zh-CN.md) | SFT 和 OPD 的设置、选学习率、正式训练、工程经验、脚本 |
+| [结果](docs/results.zh-CN.md) | 完整的 test 评测结果 |
+| [开发说明](docs/development.zh-CN.md) | 仓库结构、Git 边界、记录格式、在代码中调用模型、测试 |
 
 ## 快速开始
 
@@ -130,15 +142,15 @@ PYTHONPATH=src .venv/bin/python scripts/llm_smoke.py --model deepseek
 
 | 步骤 | 入口 | 文档 |
 |---|---|---|
-| 数据划分和商品 | `scripts/build_data_split.py`、`build_test_products.py`、`build_train_split.py` | [data_split.md](docs/data_split.md)、[data_pipeline.md](docs/data_pipeline.md) |
-| 校准集广告和比较对 | `scripts/generate_candidates.py`、`build_candidate_pairs.py` | [gold_candidate_generation.md](docs/gold_candidate_generation.md) |
-| 人工标注 | `tools/pairwise_annotation.py`、`tools/rubric_annotation.py` | [tools/README.md](tools/README.md) |
-| 评委校准 | `scripts/evaluate_pairwise.py`、`evaluate_rubric.py`、`compare_rubric.py` | [pairwise_llm_judge.md](docs/pairwise_llm_judge.md)、[rubric_llm_judge.md](docs/rubric_llm_judge.md) |
-| 老师数据 | `scripts/generate_teacher_data.py`、`generate_teacher_test.py` | [sft_opd_experiment_plan.md](docs/sft_opd_experiment_plan.md) |
-| SFT / OPD 训练（Colab GPU） | `scripts/sft/`、`scripts/opd/`、`scripts/formal/` | [training_notes.md](docs/training_notes.md)、[训练报告](results/training/formal_v1_report.md) |
-| Test 评测 | `scripts/build_bt_pairs.py`、`evaluate_pairwise.py`、`summarize_bt.py`、`evaluate_rubric.py --candidates` | [bradley_terry_eval.md](docs/bradley_terry_eval.md)、[test_evaluation_v1.md](docs/test_evaluation_v1.md) |
+| 数据划分和商品 | `scripts/build_data_split.py`、`build_test_products.py`、`build_train_split.py` | [数据](docs/data.zh-CN.md) |
+| 校准集广告和比较对 | `scripts/generate_candidates.py`、`build_candidate_pairs.py` | [评测第 2 节](docs/evaluation.zh-CN.md) |
+| 人工标注 | `tools/pairwise_annotation.py`、`tools/rubric_annotation.py` | [评测第 3 节](docs/evaluation.zh-CN.md) |
+| 评委校准 | `scripts/evaluate_pairwise.py`、`evaluate_rubric.py`、`compare_rubric.py` | [评测第 4–5 节](docs/evaluation.zh-CN.md) |
+| 老师数据 | `scripts/generate_teacher_data.py`、`generate_teacher_test.py` | [数据第 7 节](docs/data.zh-CN.md) |
+| SFT / OPD 训练（Colab GPU） | `scripts/sft/`、`scripts/opd/`、`scripts/formal/` | [训练](docs/training.zh-CN.md)、[训练报告](results/training/formal_v1_report.md) |
+| Test 评测 | `scripts/build_bt_pairs.py`、`evaluate_pairwise.py`、`summarize_bt.py`、`evaluate_rubric.py --candidates` | [评测第 6–9 节](docs/evaluation.zh-CN.md)、[结果](docs/results.zh-CN.md) |
 
-开发说明（文件布局、Git 边界、输入输出约定、在代码中调用客户端）见 [docs/architecture.md](docs/architecture.md)。
+开发说明（文件布局、Git 边界、输入输出约定、记录格式、在代码中调用客户端）见 [docs/development.zh-CN.md](docs/development.zh-CN.md)。
 
 ## 数据与许可证
 

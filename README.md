@@ -9,11 +9,11 @@ AdGenius+ compares two ways of distilling a large teacher (Qwen3.5-397B) into a 
 
 Both are evaluated with LLM judges that were first calibrated against human labels: a pairwise judge for ad quality, summarized with a Bradley–Terry model, and a rubric judge for factual consistency with the product information.
 
-📄 Paper (first draft): [docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · Full test report (Chinese): [docs/test_evaluation_v1.md](docs/test_evaluation_v1.md)
+📄 Paper (first draft): [docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · Full test results: [docs/results.md](docs/results.md)
 
 ## Main results
 
-1,000 held-out test products, ten systems (SFT and OPD checkpoints at 1k/2k/4k/8k training products, the untrained student, the teacher), 32,000 pairwise judgments and 10,000 rubric checks. All runs use **a single training seed**.
+1,000 held-out test products, 10 systems (SFT and OPD checkpoints at 1k/2k/4k/8k training products, the untrained student, the teacher), 32,000 pairwise judgments and 10,000 rubric checks. All runs use **a single training seed**.
 
 | Scale | OPD win rate vs SFT [95% CI] | Conflict rate OPD / SFT | Δ OPD − SFT, points [95% CI] |
 |---|---|---|---|
@@ -35,10 +35,10 @@ Differences of 2–5 points could partly come from training randomness, which on
 
 | Judge | Measures | Human agreement | Details |
 |---|---|---|---|
-| Pairwise (DeepSeek, both A/B orders) | Which of two ads is better | 83.5% on 100 calibration pairs | [docs/pairwise_llm_judge.md](docs/pairwise_llm_judge.md), [4-judge comparison](results/pairwise/comparison/report.md) |
-| Rubric (DeepSeek) | Does the ad contradict the product information (`factual_support`) | accuracy 0.938, Cohen's κ 0.716 on 130 ads | [docs/rubric_llm_judge.md](docs/rubric_llm_judge.md), [agreement report](docs/rubric_judge_agreement.md), [rubric v0.2](docs/individual_rubric_v0.2.md) |
+| Pairwise (DeepSeek, both A/B orders) | Which of two ads is better | 83.5% on 100 calibration pairs | [evaluation](docs/evaluation.md), [4-judge comparison](results/pairwise/comparison/report.md) |
+| Rubric (DeepSeek) | Does the ad contradict the product information (`factual_support`) | accuracy 0.938, Cohen's κ 0.716 on 130 ads | [evaluation](docs/evaluation.md), [rubric v0.2](docs/rubric.md) |
 
-The Bradley–Terry comparison design was committed before any test judgment ([configs/eval/bt/test_sft_opd_v1.toml](configs/eval/bt/test_sft_opd_v1.toml), method in [docs/bradley_terry_eval.md](docs/bradley_terry_eval.md)).
+The Bradley–Terry comparison design was committed before any test judgment ([configs/eval/bt/test_sft_opd_v1.toml](configs/eval/bt/test_sft_opd_v1.toml), method in [docs/evaluation.md](docs/evaluation.md)).
 
 ## Pipeline
 
@@ -73,10 +73,22 @@ data/           splits, products, calibration (gold) set, training data, test pa
 results/        per-item judge results, metrics and reports; training outputs and generations
 docs/           methods, reports and the paper draft
 tests/          offline tests
-deprecated/     retired pilots and older data, kept for provenance
 ```
 
-`artifacts/` (call logs, caches, checkpoints) and `.env` stay local and are not in Git. A data index is in [data/README.md](data/README.md) and a results index in [results/README.md](results/README.md).
+`artifacts/` (call logs, caches, checkpoints), `deprecated/` (retired pilots and older data) and `.env` stay local and are not in Git. A data index is in [data/README.md](data/README.md) and a results index in [results/README.md](results/README.md).
+
+## Documentation
+
+Each document is available in English and Chinese.
+
+| Document | Covers |
+|---|---|
+| [Data](docs/data.md) | Source data, splits, training data, teacher ads, ID joins, what can be rebuilt |
+| [Evaluation](docs/evaluation.md) | Gold set, human labels, judges and their calibration, test design, Bradley–Terry, decision rules |
+| [Rubric](docs/rubric.md) | The `factual_support` labeling rule and its edge cases |
+| [Training](docs/training.md) | SFT and OPD settings, learning-rate selection, formal training, engineering notes, scripts |
+| [Results](docs/results.md) | Full test results |
+| [Development](docs/development.md) | Repository layout, Git boundary, record formats, calling models from code, tests |
 
 ## Quick start
 
@@ -130,15 +142,15 @@ PYTHONPATH=src .venv/bin/python scripts/llm_smoke.py --model deepseek
 
 | Step | Entry point | Docs |
 |---|---|---|
-| Data splits and products | `scripts/build_data_split.py`, `build_test_products.py`, `build_train_split.py` | [data_split.md](docs/data_split.md), [data_pipeline.md](docs/data_pipeline.md) |
-| Calibration ads and pairs | `scripts/generate_candidates.py`, `build_candidate_pairs.py` | [gold_candidate_generation.md](docs/gold_candidate_generation.md) |
-| Human labeling | `tools/pairwise_annotation.py`, `tools/rubric_annotation.py` | [tools/README.md](tools/README.md) |
-| Judge calibration | `scripts/evaluate_pairwise.py`, `evaluate_rubric.py`, `compare_rubric.py` | [pairwise_llm_judge.md](docs/pairwise_llm_judge.md), [rubric_llm_judge.md](docs/rubric_llm_judge.md) |
-| Teacher data | `scripts/generate_teacher_data.py`, `generate_teacher_test.py` | [sft_opd_experiment_plan.md](docs/sft_opd_experiment_plan.md) |
-| SFT / OPD training (Colab GPU) | `scripts/sft/`, `scripts/opd/`, `scripts/formal/` | [training_notes.md](docs/training_notes.md), [training report](results/training/formal_v1_report.md) |
-| Test evaluation | `scripts/build_bt_pairs.py`, `evaluate_pairwise.py`, `summarize_bt.py`, `evaluate_rubric.py --candidates` | [bradley_terry_eval.md](docs/bradley_terry_eval.md), [test_evaluation_v1.md](docs/test_evaluation_v1.md) |
+| Data splits and products | `scripts/build_data_split.py`, `build_test_products.py`, `build_train_split.py` | [data](docs/data.md) |
+| Calibration ads and pairs | `scripts/generate_candidates.py`, `build_candidate_pairs.py` | [evaluation §2](docs/evaluation.md) |
+| Human labeling | `tools/pairwise_annotation.py`, `tools/rubric_annotation.py` | [evaluation §3](docs/evaluation.md) |
+| Judge calibration | `scripts/evaluate_pairwise.py`, `evaluate_rubric.py`, `compare_rubric.py` | [evaluation §4–5](docs/evaluation.md) |
+| Teacher data | `scripts/generate_teacher_data.py`, `generate_teacher_test.py` | [data §7](docs/data.md) |
+| SFT / OPD training (Colab GPU) | `scripts/sft/`, `scripts/opd/`, `scripts/formal/` | [training](docs/training.md), [training report](results/training/formal_v1_report.md) |
+| Test evaluation | `scripts/build_bt_pairs.py`, `evaluate_pairwise.py`, `summarize_bt.py`, `evaluate_rubric.py --candidates` | [evaluation §6–9](docs/evaluation.md), [results](docs/results.md) |
 
-Most method documents are written in Chinese. Developer notes (file layout, Git boundary, input/output contract, calling the client from code) are in [docs/architecture.md](docs/architecture.md).
+Developer notes (file layout, Git boundary, input/output contract, record formats, calling the client from code) are in [docs/development.md](docs/development.md).
 
 ## Data and license
 
