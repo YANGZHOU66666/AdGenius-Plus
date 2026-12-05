@@ -55,9 +55,9 @@ flowchart LR
 | `source_id` | 原始 `parent_asin` |
 | `product_info` | 原始记录去掉 `parent_asin` 后的全部字段，原样保留，不清洗、不补齐 |
 
-gold 和 test 按 `data/processed/v1/` 中的行序从 0 编号。
+gold 和 test 按 `data/processed/v1/` 中的行序从 0 编号。train 和 dev 沿用训练池索引里的 ID（按原始文件中的顺序分配），所以两个文件内都不从 0 连续编号，dev 也没有单独的前缀，例如 dev 第一行是 `train_product_196397`。
 
-**完整保存和发给模型是两回事。** 生成、人工标注和 rubric 评委看到的商品资料，都由同一个函数 [`render_product_information`](../src/adgenius/shared/product.py) 渲染成文本：商品名、类别、features、description 和筛选后的 details。不发价格、评分、图片、视频；details 中的厂家、型号、零件号、排名、上架日期和停产状态等键也不发。
+**完整保存和发给模型是两回事。** 生成、人工标注和 rubric 评委看到的商品资料，都由同一个函数 [`render_product_information`](../src/adgenius/shared/product.py) 渲染成文本：商品名、类别、features、description 和筛选后的 details。不发价格、评分、图片、视频；details 中的厂家、型号、零件号、排名、上架日期和停产状态这 6 个键也不发。
 
 ## 5. test 集
 
@@ -71,8 +71,8 @@ gold 和 test 按 `data/processed/v1/` 中的行序从 0 编号。
 
 入口：[scripts/build_train_split.py](../scripts/build_train_split.py)，输出 `data/train/v1/`。
 
-1. 读取本地训练池。每个内容组只取 ID 最小的一件，再按 `sha256("20261123:" + group_id)` 排序。
-2. 按顺序逐件检查，去掉：没有标题的；卖点和描述都为空的；渲染后的商品资料超过 6,000 字符的。共检查 10,127 件，按前两类原因去掉 1,917 件，按长度去掉 10 件。
+1. 读取本地训练池索引，并从仓库外的原始 gzip 文件（`--source`）取出商品资料。每个内容组只取 ID 最小的一件，再按 `sha256("20261123:" + group_id)` 排序。
+2. 按顺序逐件检查，去掉：没有标题的；卖点和描述都为空的；渲染后的商品资料超过 6,000 字符的。共检查 10,127 件：1,917 件卖点和描述都为空，10 件超长，没有缺标题的。
 3. 前 200 件合格商品作为 dev，之后 8,000 件作为 train。**train 的行序就是 rank**，前 1k、2k、4k、8k 行构成嵌套的数据规模，每一档都包含前一档。
 4. 写出两份 ProductItem、`split_index.jsonl`（每件商品的集合、rank、内容组和原始行号）和 manifest，并重新核对：数量、哈希、dev 与 train 之间没有重复的商品、ASIN 或内容组、与 gold/test 没有交集、rank 连续。
 
@@ -114,7 +114,7 @@ PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --workers 8   #
 | 原始资料 → 划分和训练池 | 能，确定性 | 需要哈希一致的原始文件、seed 20261028；在新目录输出 |
 | 原始商品 → gold ProductItem | 不能用脚本 | 没有独立的转换脚本；规则见第 4 节，直接使用冻结文件 |
 | 原始商品 → test ProductItem | 能，逐字节相同 | `build_test_products.py --force` |
-| 训练池 → train 和 dev | 能，逐字节相同 | 需要本地训练池；`build_train_split.py --force` |
+| 训练池 → train 和 dev | 能，逐字节相同 | 需要本地训练池索引和原始 gzip 文件；`build_train_split.py --force` |
 | 商品 → 老师广告 | 不能逐字复现 | 外部模型、temperature 1.0；以冻结文件为准 |
 
 评测数据（广告、pair、标签、评委结果）能否重建见[评测](evaluation.zh-CN.md)第 10 节。

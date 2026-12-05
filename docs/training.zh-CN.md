@@ -54,11 +54,13 @@ OPD 要求老师给学生采样出的每个 token 打 log-prob，所以老师必
 | prompt | gold manifest 中冻结的生成系统提示 + `render_product_information`，与 gold 候选和老师广告完全相同 |
 | chat template | `enable_thinking=False`，训练与推理一致 |
 | 精度与优化器 | fp32 主权重、bf16 混合精度，AdamW（fused） |
+| 批次与显存 | SFT micro batch 4 × 梯度累积 10；OPD micro batch 16 × 梯度累积 10；都开启 gradient checkpointing |
 | 调度 | 3 步 warmup，之后学习率恒定 |
 | 每步数据 | SFT 40 条；OPD 40 个 prompt × 4 次采样 = 160 条。1k/2k/4k/8k 都落在整步上 |
 | 数据顺序 | 按 rank；`[0,1k)`、`[1k,2k)`、`[2k,4k)`、`[4k,8k)` 四块各自用种子 20261123 打乱，块与块之间不变 |
 | 种子 | 两种方法都只用 20261123 |
 | 长度上限 | 训练和生成都是 4096 token（见第 6 节） |
+| OPD 采样 | 学生每个 prompt 采样 4 次，temperature 1.0，每条最多 128 token；`loss_top_k=1` |
 
 数据只过一遍，warmup 后学习率恒定，所以第 25/50/100/200 步的 checkpoint 等同于"只用前 1k/2k/4k/8k 个商品训练"的结果，不需要另外挑选 checkpoint。
 
@@ -69,8 +71,9 @@ OPD 要求老师给学生采样出的每个 token 打 log-prob，所以老师必
 1. 每个候选学习率用训练集前 1k 个商品训练一次，单种子。
 2. 训练中 loss 发散或出现 NaN 的候选直接排除。
 3. 剩下的候选两两比较，每对在 200 个 dev 商品上按 AB、BA 各评一次。
-4. 选赢得最多的候选；如果它对第二名的胜率区间（按商品 bootstrap）包含 50%，视为打平，取较小的学习率。
-5. 选定后从头训练到 8k；所有规模沿用这个学习率。
+4. 每个候选的得分是它两场比较的平均胜率，选得分最高的；如果它对第二名的胜率区间（按商品 bootstrap）包含 50%，视为打平，取较小的学习率。
+5. OPD 在每个 beta 内按上一条选出学习率，再让两个 beta 的胜者对决；对决胜率的区间包含 50% 时选 `beta=1`（更简单也更便宜，不需要取老师首选的 token）。
+6. 选定后从头训练到 8k；所有规模沿用这个学习率。
 
 dev 上的 SFT loss 和 OPD 反向 KL 只用来监控，不参与选择。
 
@@ -155,8 +158,8 @@ OPD 的学习率候选比 SFT 小一个量级，依据是冒烟测试（第 8 �
 
 | 阶段 | Colab | Tinker | 其他 |
 |---|---|---|---|
-| OPD 选学习率 | 20.8 CU（另有 5.2 CU 耗在两次被回收的会话） | 约 2,150 万 token；每个 run 约 326 万 token、约 $2.4 | DeepSeek 2,792 次调用，约 $0.41 |
-| SFT 选学习率 | 1.44 CU（L4，安装、小测试、3 个 run） | — | DeepSeek 评委，见报告 |
+| OPD 选学习率 | 20.8 CU（另有 5.2 CU 耗在两次被回收的会话） | 约 2,150 万 token，按实测单价共约 $15.5；每个 run 约 326 万 token、约 $2.4 | DeepSeek 2,792 次调用，约 $0.41 |
+| SFT 选学习率 | 1.44 CU（L4，安装、小测试、3 个 run） | — | DeepSeek 1,200 次调用，约 $0.19 |
 | 正式训练 | 90.5 CU（冒烟、等 Drive 时空转、两次训练） | 2,612 万 token，加冒烟约 2,680 万，约 $16 | 百炼 397B test 生成约 ¥1.2 |
 
 参考单价：Tinker prefill 标价 $1.65/百万 token，冒烟时实际约 $0.72/百万（可能得益于前缀缓存）；百炼输入 ¥1.2/百万、输出 ¥7.2/百万；Colab L4 1.94 CU/小时、A100 40GB 6.73 CU/小时。
@@ -185,7 +188,7 @@ scripts/
 └── formal/                     两种方法共用的正式训练编排
 ```
 
-**选学习率**（`scripts/{opd,sft}/lr_sweep/`，两边结构相同，SFT 版文件名带 `_sft`）：
+**选学习率**（`scripts/{opd,sft}/lr_sweep/`，两边结构相同；SFT 版的文件名多带 `_sft`，`run_judge.sh` 两边同名，选择脚本是 `select_sft.py`）：
 
 | 脚本 | 在哪运行 | 作用 |
 |---|---|---|
@@ -224,7 +227,7 @@ python3 scripts/sft/build_sft_data.py                                # SFT 样�
 <trl-python> scripts/sft/check_sft_local.py                          # 本地检查，需要 trl 1.18 + transformers 5.23，CPU 即可
 ```
 
-选学习率（以 OPD 为例；SFT 把脚本换成带 `_sft` 的版本）：
+选学习率（以 OPD 为例；SFT 换成 `scripts/sft/lr_sweep/` 下对应的脚本）：
 
 ```bash
 nohup caffeinate -i python3 scripts/opd/lr_sweep/watchdog.py --work-dir artifacts/train/opd_lr_sweep_rerun > /dev/null 2>&1 &
@@ -260,7 +263,7 @@ VM 的状态、日志和输出同步到 `artifacts/train/<run>/`（不进 Git）
 
 每次实际运行的代码保存在本地 `artifacts/train/<run>/code/`（不进 Git），文件哈希记录在各 run 的 `manifest.json`。仓库里的版本只改了路径、命令行参数和不影响结果的编排；改动后重新处理选学习率的实验数据，得到的比较对和 `selection.json` 与 `results/` 中的完全相同。
 
-**正式训练**：训练代码与运行时逐字节相同。编排有两处不同：运行时 bf16 权重的上传是同步的（SFT 和 OPD 各有几个规模因此卡了最长 1 小时），这里改为后台上传、收尾时由 `wait_uploads_cell.py` 补传；运行时所有文件在一个目录里，这里改为从仓库各处读取（`watchdog_formal.py` 的 `source()`）。
+**正式训练**：训练代码与运行时逐字节相同（`opd_train.py` 开头的注释里仍是旧文档名 `docs/sft_opd_experiment_plan.md`，为保持哈希一致没有改）。编排有两处不同：运行时 bf16 权重的上传是同步的（SFT 和 OPD 各有几个规模因此卡了最长 1 小时），这里改为后台上传、收尾时由 `wait_uploads_cell.py` 补传；运行时所有文件在一个目录里，这里改为从仓库各处读取（`watchdog_formal.py` 的 `source()`）。
 
 **选学习率**：
 
@@ -269,7 +272,7 @@ VM 的状态、日志和输出同步到 `artifacts/train/<run>/`（不进 Git）
 | `opd_train.py` | 在训练开始前记录代码和数据哈希 |
 | `teacher_proxy.py` | `.env` 路径改为相对仓库；`tinker`、`transformers` 延迟导入；包含回答定位的修复（第 9 节） |
 | 两个 `watchdog` | 工作目录、prompt/数据目录、会话名、GPU 和学习率改为参数；从多个目录收集上传文件；连不上 Colab 时跳过检查 |
-| `prepare_eval.py`、`select_from_pairwise.py`、`select_sft.py`、`run_judge.sh` | 工作目录、仓库根目录、未训练学生 dev 输出的路径改为参数 |
+| `prepare_eval.py`、`select_from_pairwise.py`、`select_sft.py`、`run_judge.sh` | 工作目录（`select_sft.py` 是未训练学生 dev 输出的路径）改为参数；`run_judge.sh` 改为按脚本位置定位仓库根目录 |
 | `build_sft_data.py`、`check_sft_local.py` | 输入输出路径改为参数 |
 | `build_training_prompts.py` | 新增：当时 prompt 是临时生成的，这个脚本按原哈希重建 |
 | 其余（`completion_logits_trainer.py`、`check_completion_logits.py`、`dev_generate.py`、`vm_runner*.py`、`sweep_cell*.py`、`prepare_eval_sft.py`） | 无改动 |

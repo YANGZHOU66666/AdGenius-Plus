@@ -2,7 +2,8 @@
 
 Every document in docs/ (and the root README) exists as English X.md plus Chinese X.zh-CN.md. The two versions
 must carry the language switch line, have the same structure (heading levels, table rows, code blocks), mention
-the same numbers outside code blocks, and link to the same targets. Every relative link in any tracked Markdown
+the same numbers outside code blocks, and link to the same targets; a Chinese version links to the
+Chinese version of any document that has one. Every relative link in any tracked Markdown
 file must resolve to an existing file.
 """
 
@@ -103,6 +104,20 @@ class BilingualDocsTest(unittest.TestCase):
                 en_links = link_targets(en.read_text(), chinese=False) - {zh.name}
                 zh_links = link_targets(zh.read_text(), chinese=True) - {en.name}
                 self.assertEqual(en_links, zh_links)
+
+    def test_chinese_docs_link_to_chinese_versions(self):
+        wrong = []
+        for en, zh in bilingual_pairs():
+            for target in LINK.findall(without_code(zh.read_text())):
+                path = target.split("#")[0]
+                if re.match(r"[a-z]+:", target) or not path.endswith(".md") or path.endswith(".zh-CN.md"):
+                    continue
+                if path == en.name:
+                    continue  # the language switch line
+                resolved = zh.parent / path
+                if resolved.with_name(resolved.stem + ".zh-CN.md").exists():
+                    wrong.append(f"{zh.relative_to(ROOT)} -> {target}")
+        self.assertEqual(wrong, [])
 
 
 class RelativeLinksTest(unittest.TestCase):

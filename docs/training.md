@@ -54,11 +54,13 @@ From this: the gap between teacher and student is large; thinking off is better;
 | Prompt | The frozen generation system prompt from the gold manifest + `render_product_information`, identical to the gold candidates and the teacher ads |
 | Chat template | `enable_thinking=False`, the same in training and inference |
 | Precision and optimizer | fp32 master weights, bf16 mixed precision, AdamW (fused) |
+| Batching and memory | SFT micro batch 4 × gradient accumulation 10; OPD micro batch 16 × gradient accumulation 10; gradient checkpointing on for both |
 | Schedule | 3 warmup steps, then a constant learning rate |
 | Data per step | SFT 40 examples; OPD 40 prompts × 4 samples = 160 examples. 1k/2k/4k/8k all fall on whole steps |
 | Data order | By rank; the four blocks `[0,1k)`, `[1k,2k)`, `[2k,4k)`, `[4k,8k)` are each shuffled with seed 20261123, and the block order is unchanged |
 | Seed | Both methods use only 20261123 |
 | Length limit | 4096 tokens for both training and generation (see Section 6) |
+| OPD sampling | The student samples 4 times per prompt, temperature 1.0, at most 128 tokens each; `loss_top_k=1` |
 
 The data is passed over once and the learning rate is constant after warmup. The checkpoints at steps 25/50/100/200 are therefore equivalent to "trained only on the first 1k/2k/4k/8k products", and no separate checkpoint selection is needed.
 
@@ -69,8 +71,9 @@ Both methods use the same rules, fixed in advance, and the same judge as the tes
 1. Each candidate learning rate is trained once on the first 1k products of the training set, with a single seed.
 2. Candidates whose loss diverges or becomes NaN during training are excluded.
 3. The remaining candidates are compared pairwise. Each pair is judged on 200 dev products, once in AB order and once in BA order.
-4. The candidate with the most wins is selected. If its win-rate interval against the runner-up (product-level bootstrap) contains 50%, it counts as a tie and the smaller learning rate is taken.
-5. After selection, training restarts from scratch up to 8k; all scales use this learning rate.
+4. Each candidate's score is its mean win rate over its two comparisons, and the highest score is selected. If its win-rate interval against the runner-up (product-level bootstrap) contains 50%, it counts as a tie and the smaller learning rate is taken.
+5. For OPD, a learning rate is selected within each beta by the previous step, and the two beta winners are then compared head to head; if the interval of that win rate contains 50%, `beta=1` is chosen (simpler and cheaper, with no need to retrieve the teacher's top token).
+6. After selection, training restarts from scratch up to 8k; all scales use this learning rate.
 
 The SFT loss and the OPD reverse KL on dev are only monitored and do not affect selection.
 
@@ -155,8 +158,8 @@ From 2026-11-16 to 11-18, tests were run on a Mac (MPS) with 32 training prompts
 
 | Stage | Colab | Tinker | Other |
 |---|---|---|---|
-| OPD learning-rate selection | 20.8 CU (plus 5.2 CU spent on two reclaimed sessions) | About 21.5 million tokens; about 3.26 million tokens and about $2.4 per run | DeepSeek 2,792 calls, about $0.41 |
-| SFT learning-rate selection | 1.44 CU (L4: setup, small tests, 3 runs) | — | DeepSeek judge, see the report |
+| OPD learning-rate selection | 20.8 CU (plus 5.2 CU spent on two reclaimed sessions) | About 21.5 million tokens, about $15.5 in total at the measured price; about 3.26 million tokens and about $2.4 per run | DeepSeek 2,792 calls, about $0.41 |
+| SFT learning-rate selection | 1.44 CU (L4: setup, small tests, 3 runs) | — | DeepSeek 1,200 calls, about $0.19 |
 | Formal training | 90.5 CU (smoke tests, idling while waiting for Drive, the two training runs) | 26.12 million tokens, about 26.8 million including smoke tests, about $16 | Bailian 397B test generation about ¥1.2 |
 
 Reference prices: Tinker prefill list price $1.65 per million tokens, about $0.72 per million in practice during the smoke tests (possibly from prefix caching); Bailian input ¥1.2 per million, output ¥7.2 per million; Colab L4 1.94 CU/hour, A100 40GB 6.73 CU/hour.
@@ -185,7 +188,7 @@ scripts/
 └── formal/                     formal training orchestration shared by both methods
 ```
 
-**Learning-rate selection** (`scripts/{opd,sft}/lr_sweep/`, the same structure for both methods; the SFT file names carry `_sft`):
+**Learning-rate selection** (`scripts/{opd,sft}/lr_sweep/`, the same structure for both methods; the SFT file names add `_sft`, `run_judge.sh` has the same name in both, and the selection script is `select_sft.py`):
 
 | Script | Runs on | Purpose |
 |---|---|---|
@@ -224,7 +227,7 @@ python3 scripts/sft/build_sft_data.py                                # SFT examp
 <trl-python> scripts/sft/check_sft_local.py                          # local check; needs trl 1.18 + transformers 5.23, a CPU is enough
 ```
 
-Learning-rate selection (OPD as the example; for SFT, use the script versions with `_sft`):
+Learning-rate selection (OPD as the example; for SFT, use the matching scripts in `scripts/sft/lr_sweep/`):
 
 ```bash
 nohup caffeinate -i python3 scripts/opd/lr_sweep/watchdog.py --work-dir artifacts/train/opd_lr_sweep_rerun > /dev/null 2>&1 &
@@ -260,7 +263,7 @@ Training sampling is random, so the model outputs of a rerun will not match the 
 
 The code actually used in each run is saved locally in `artifacts/train/<run>/code/` (not in Git), and the file hashes are recorded in each run's `manifest.json`. The repository versions change only paths, command-line arguments and orchestration that does not affect results. After these changes, the learning-rate selection data was reprocessed, and the resulting comparison pairs and `selection.json` are identical to those in `results/`.
 
-**Formal training**: the training code is byte-for-byte identical to what was run. The orchestration differs in two places. At run time, bf16 weight uploads were synchronous (several scales of both SFT and OPD were blocked for up to 1 hour because of this); here they run in the background, and `wait_uploads_cell.py` completes them at wrap-up. At run time, all files were in one directory; here they are read from across the repository (`source()` in `watchdog_formal.py`).
+**Formal training**: the training code is byte-for-byte identical to what was run (the comment at the top of `opd_train.py` still names the old document `docs/sft_opd_experiment_plan.md`; it is left unchanged to keep the hash). The orchestration differs in two places. At run time, bf16 weight uploads were synchronous (several scales of both SFT and OPD were blocked for up to 1 hour because of this); here they run in the background, and `wait_uploads_cell.py` completes them at wrap-up. At run time, all files were in one directory; here they are read from across the repository (`source()` in `watchdog_formal.py`).
 
 **Learning-rate selection**:
 
@@ -269,7 +272,7 @@ The code actually used in each run is saved locally in `artifacts/train/<run>/co
 | `opd_train.py` | Records code and data hashes before training starts |
 | `teacher_proxy.py` | `.env` path made relative to the repository; `tinker` and `transformers` imported lazily; includes the response-locating fix (Section 9) |
 | Both `watchdog` scripts | Work directory, prompt/data directories, session name, GPU and learning rates made arguments; upload files collected from several directories; checks skipped when Colab cannot be reached |
-| `prepare_eval.py`, `select_from_pairwise.py`, `select_sft.py`, `run_judge.sh` | Work directory, repository root and the path to the untrained student's dev outputs made arguments |
+| `prepare_eval.py`, `select_from_pairwise.py`, `select_sft.py`, `run_judge.sh` | Work directory (for `select_sft.py`, the path to the untrained student's dev outputs) made an argument; `run_judge.sh` locates the repository root from the script's own location |
 | `build_sft_data.py`, `check_sft_local.py` | Input and output paths made arguments |
 | `build_training_prompts.py` | New: the prompts were generated ad hoc at the time; this script rebuilds them to the original hashes |
 | Others (`completion_logits_trainer.py`, `check_completion_logits.py`, `dev_generate.py`, `vm_runner*.py`, `sweep_cell*.py`, `prepare_eval_sft.py`) | Unchanged |

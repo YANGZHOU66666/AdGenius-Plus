@@ -3,7 +3,7 @@
 Student Qwen3.5-0.8B (text-only checkpoint), teacher Qwen3.5-397B through the local Tinker proxy, TRL
 ServerDistillationTrainer with completion-only logits (bit-identical loss to TRL, see check_completion_logits.py).
 
-Data order follows docs/training.md: the frozen train ranks are split into blocks
+Data order follows docs/sft_opd_experiment_plan.md: the frozen train ranks are split into blocks
 [0,1k) [1k,2k) [2k,4k) [4k,8k); each seed shuffles inside a block only. Every prompt is repeated
 `samples` times next to each other. Warmup is a fixed number of steps followed by a constant LR, so a
 checkpoint after N prompts equals a run trained on the first N prompts only.

@@ -101,7 +101,7 @@ The two judges share one model client ([shared/llm.py](../src/adgenius/shared/ll
 
 - **Entry point**: [scripts/evaluate_pairwise.py](../scripts/evaluate_pairwise.py); implementation in [eval/pairwise.py](../src/adgenius/eval/pairwise.py).
 - **Protocol** `pairwise-v0.2`; the prompts are [system_v2.txt](../prompts/eval/pairwise/system_v2.txt) and [user_v2.txt](../prompts/eval/pairwise/user_v2.txt). They ask which ad communicates better to a reader scrolling a feed, considering clarity, useful specific information, appeal, naturalness and focus. The judge sees only the text of the two ads, not the product information, model names, IDs or human labels.
-- **Both orders**: each pair is requested once in each order (AB and BA), and the two requests are independent. The judge answers `"1"` or `"2"` plus a one-sentence reason, and the script maps it back to the fixed candidate ID. The two orders are combined as:
+- **Both orders**: each pair is requested once in each order (AB and BA), and the two requests are independent. The judge answers `"1"` or `"2"` plus a reason of one or two sentences, and the script maps it back to the fixed candidate ID. The two orders are combined as:
 
   | Status | Meaning |
   |---|---|
@@ -114,7 +114,7 @@ The two judges share one model client ([shared/llm.py](../src/adgenius/shared/ll
 - **Entry point**: [scripts/evaluate_rubric.py](../scripts/evaluate_rubric.py); implementation in [eval/rubric.py](../src/adgenius/eval/rubric.py).
 - **Protocol** `rubric-v0.2`, judging only `factual_support`. The prompts are [system_v1.txt](../prompts/eval/rubric/system_v1.txt) (the core v0.2 rules and the stapler example, without the boundary-ruling table) and [user_v1.txt](../prompts/eval/rubric/user_v1.txt) (product information plus one ad). The product information is rendered the same way as in generation and human labeling. The judge does not see model names, IDs, human labels or other ads.
 - **Output**: strict JSON `{"value", "conflicts": [{"ad", "information"}], "reason"}`; `value = false` means conflict. When results are written, the quoted text is merged into `reason` in the format `<reason> | conflicts: ad "…" vs information "…"`. A conflict verdict without quoted text does not count as a conflict under the rules and is counted separately (`false_without_quoted_conflict`).
-- **Two inputs**: by default the judge rates the 130 rubric samples, for comparison with human labels. With `--candidates <generation files…> --products <product file>`, it rates every ad with text in those files (including truncated ones), to evaluate generation models. `--generator-names` gives each file a short name.
+- **Two inputs**: by default the judge rates the 130 rubric samples, for comparison with human labels. With `--candidates <generation files…> --products <product file>`, it rates every ad with text in those files (including truncated ones), to evaluate generation models; failed generations (`failed`) have no ad to judge, so they are skipped and counted per system in `skipped_failed_generations`. `--generator-names` gives each file a short name.
 
 ### 4.3 Configuration
 
@@ -123,7 +123,7 @@ Each judge has one config file in `configs/eval/`. Inference parameters differ b
 | Judge | pairwise config | rubric config | Inference settings |
 |---|---|---|---|
 | DeepSeek (`deepseek-flash`, default) | `pairwise.toml`, `pairwise_deepseek.toml` | `rubric_deepseek.toml` | thinking off, temperature 0, at most 1,024 output tokens |
-| GPT-6 Luna | `pairwise_gpt6_luna.toml` | `rubric_gpt6_luna.toml` | reasoning effort none, temperature 0, at most 1,024 |
+| GPT-6 Luna (`gpt-6-luna`) | `pairwise_gpt6_luna.toml` | `rubric_gpt6_luna.toml` | reasoning effort none, temperature 0, at most 1,024 |
 | Qwen Flash (`qwen3.7-flash`) | `pairwise_qwen.toml` | `rubric_qwen.toml` | thinking off, temperature 0, at most 1,024 |
 | Claude Haiku (`claude-haiku-5-5`) | `pairwise_claude.toml` | `rubric_claude.toml` | adaptive thinking, effort low, no temperature set, at most 2,048 |
 
@@ -140,7 +140,7 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 ```
 
 - **Output**: standard results go to `results/<pairwise|rubric>/<run_id>/` and are in Git; call logs go to `artifacts/<pairwise|rubric>/<run_id>/calls.jsonl` and stay local. A pairwise result directory has `results.jsonl`, `decisions.jsonl`, `metrics.json` and `manifest.json`; a rubric one has `results.jsonl`, `metrics.json` and `manifest.json`.
-- **Concurrency**: `--workers`, default 8 for pairwise and 6 for rubric. Concurrency does not affect results and can be changed when resuming.
+- **Concurrency**: `--workers`, default 8 for pairwise and 6 for rubric. Concurrency does not affect results and can be changed when resuming. pairwise holds a process lock (`.run.lock`) on the results and log directories, so a second process with the same run ID fails at once; rubric has no process lock, so do not start two processes with the same run ID.
 - **Retries**: pairwise makes at most 4 attempts per order (timeouts, 408, 429 and 5xx are retried automatically; invalid JSON, refusals and truncated outputs are recorded as failures and retried on rerun). rubric makes at most 4 attempts per item, with waits of 2, 4 and 8 seconds, retrying both network errors and JSON parse failures; items that still fail are recorded as `judge_failed`.
 - **Resuming**: every attempt is appended to the call log and written to disk at once; the log is the basis for resuming. Rerunning with the same run ID keeps the successful items and fills in only failed or missing ones. The result files are refreshed at most every 15 seconds during a run, and written in full in input order when the run ends or is interrupted.
 - **When to change the run ID**: the manifest records hashes of the inputs, prompts, config, code and schema. If any of them changes, resuming is refused and a new run ID is required. Do not edit an old manifest to resume.
@@ -181,7 +181,8 @@ Intervals are item-level bootstrap, 10,000 resamples, seed 20261124. The statist
 
 - DeepSeek has the highest agreement and kappa and the **fewest false positives**. When a judge is used to compare generation models, false positives penalize good ads, so few false positives matters more than catching a few more conflicts.
 - DeepSeek's weakness is **missed conflicts**: it catches only 12 of the 18 human conflicts, so the conflict rate it reports is low. It suits comparing systems against each other, not measuring an absolute conflict rate.
-- The intervals of DeepSeek, GPT and Claude overlap heavily; 130 items are not enough to show a significant difference among the three. Qwen's kappa is close to 0, so its judgments are close to random; all 24 failures are outputs that used up 1,024 tokens without finishing the JSON.
+- The intervals of DeepSeek, GPT and Claude overlap heavily; 130 items are not enough to show a significant difference among the three. Qwen's kappa is close to 0, so its judgments are close to random; all 24 failures are unfinished JSON, and 23 of them hit the 1,024-token limit.
+- On the 30 ads from the other models, which the human labeled as conflict-free, DeepSeek and GPT have no false positives, Claude has 1 and Qwen has 5.
 - Claude marked 2 items as conflicts without quoting text. After changing them to no conflict under the rules, its agreement is 0.931 and kappa 0.703, still below DeepSeek.
 
 Examples that all or most of the three stronger judges missed:
@@ -275,7 +276,7 @@ The frozen rubric judge rates all 10,000 ads from the 10 systems in a single run
 PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 generation files> --products data/eval/test/product_items.jsonl --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --run-id deepseek41_rubric_v1_test --workers 32
 ```
 
-`metrics.json` gives each system's conflict rate and the conflict-rate difference for every pair of systems on the same products. Each system has only one 0/1 result per product, so the product-level bootstrap interval can be **computed exactly**, without sampling (`bootstrap.method = "exact"`). When comparing two systems, checking whether the interval of the paired difference crosses 0 is more accurate than looking at each system's own interval.
+`metrics.json` gives each system's conflict rate and the conflict-rate difference for every pair of systems on the same products. Each system has only one 0/1 result per product, so the product-level bootstrap interval can be **computed exactly**, without sampling (`bootstrap.method = "exact"`). When comparing two systems, checking whether the interval of the paired difference crosses 0 is more accurate than looking at each system's own interval. When a system has no conflicts at all, its interval collapses to [0, 0]; this does not mean the result has no uncertainty.
 
 ## 9. Rules for conclusions (fixed in advance)
 
@@ -288,7 +289,7 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 gene
 
 | Step | Command | Calls API |
 |---|---|---|
-| Rebuild pairs and rubric samples | `build_candidate_pairs.py --output <new path>`, `build_rubric_sample.py --output <new path>`, then compare with the frozen files | No |
+| Rebuild pairs and rubric samples | `build_candidate_pairs.py --input data/eval/gold/results_*.jsonl --products data/eval/gold/product_items.jsonl --output <new path>`, `build_rubric_sample.py --output <new path>`, then compare with the frozen files | No |
 | Check gold data, human labels and calibration statistics | `validate_gold_data.py` | No |
 | Recompute rubric calibration statistics | `compare_rubric.py` | No |
 | Build test pairs | `build_bt_pairs.py --design configs/eval/bt/test_sft_opd_v1.toml --check` to view the plan; drop `--check` to write | No |

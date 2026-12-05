@@ -50,7 +50,7 @@ Scripts only orchestrate; they do not reimplement client or judge logic. Shared 
 | Human labeling | `data/eval/gold/` | Human label files in the same directory, written on every click |
 | Judges | Frozen pairs or candidates, human labels | Results to `results/<pairwise|rubric>/<judge_run_id>/`, call journals to `artifacts/<pairwise|rubric>/<judge_run_id>/` |
 | BT statistics | BT design, pair file, judge results | `results/bt/<design_name>/` |
-| Smoke test | — | `artifacts/smoke/` when `--output` is used |
+| Smoke test | — | writes the raw response only when `--output` is given; `artifacts/smoke/` is the suggested place |
 | Offline validation | `data/`, `results/` | Writes no files; call journals and raw data are optional |
 
 Outputs of a run are written to `artifacts/` first. Once you decide to freeze them as a shared dataset, write a snapshot with a manifest under `data/` and leave the original run record unchanged.
@@ -63,7 +63,7 @@ All schemas are JSON Schema Draft 2020-12 and live in [metadata/schemas/](../met
 |---|---|
 | [ProductItem](../metadata/schemas/product_item.schema.json) | One product: `product_id`, `source_id`, `product_info` (raw fields kept as is); see [Data](data.md) Section 4 |
 | [GenerationResult](../metadata/schemas/generation_result.schema.json) v1.1 | One generated ad |
-| [CandidatePair](../metadata/schemas/candidate_pair.schema.json) | A frozen comparison pair of two successful candidates for the same product |
+| [CandidatePair](../metadata/schemas/candidate_pair.schema.json) | A frozen comparison pair of two candidates for the same product |
 | [PairwiseResult](../metadata/schemas/pairwise_result.schema.json) | A model judge's AB and BA judgments of one pair, or one judgment by one human annotator |
 | [RubricResult](../metadata/schemas/rubric_result.schema.json) | Per-criterion scores for one ad from a model judge or one human annotator |
 | [BTMetrics](../metadata/schemas/bt_metrics.schema.json) | `results/bt/<design>/metrics.json` |
@@ -93,19 +93,19 @@ Error codes: `timeout`, `network_error`, `rate_limit`, `auth_error`, `provider_e
 How different uses handle `truncated` and `failed`:
 
 - **Evaluations that rank systems** (the 10 systems on test): the denominator is all products; `success` and `truncated` are evaluated as usual, and the number of truncated ads is reported separately; `failed` is scored by a rule fixed in advance (counted as a loss). Each system generates once per product and is not regenerated based on content; a whole batch is rerun only when an infrastructure failure leaves the whole batch missing. Failed judge calls may be retried.
-- **Gold comparison pairs and teacher training data**: only `success` is used.
+- **Gold comparison pairs, rubric calibration samples and teacher training data**: only `success` is used.
 - `scripts/retry_failed_candidates.py` repairs only `failed` and does not retry `truncated`.
 
 ### CandidatePair
 
-`candidates` has exactly two entries with different `candidate_id`s, from the same `product_id`, and both sources are `success`. `text` is a copied snapshot, checked against its source at build time. The array order does not indicate the A/B position; the same two candidates in forward and reverse order count as the same pair.
+`candidates` has exactly two entries with different `candidate_id`s, from the same `product_id`, and neither source may be `failed`: gold pairs use only `success`, and the BT pairs on test (`include_truncated = true` in the design file) also accept `truncated`. `text` is a copied snapshot, checked against its source at build time. The array order does not indicate the A/B position; the same two candidates in forward and reverse order count as the same pair.
 
 ### PairwiseResult
 
 There are two kinds, by `judge_type`:
 
 - `model`: `candidate_mapping` fixes which candidate is A and which is B; `pairwise_result` has exactly two entries, one `AB` and one `BA`, from two independent calls. In BA, choosing A still means `candidate_mapping.A`. Each call has its own `trace_id`.
-- `human`: `presentation` records the A/B the annotator actually saw; `pairwise_result` is a single object with `annotator_id` and `annotation_set_id` and no `trace_id`.
+- `human`: the record has top-level `annotator_id` and `annotation_set_id` and no `trace_id`; `presentation` records the A/B the annotator actually saw, and `pairwise_result` is a single object.
 
 Status of each judgment:
 
@@ -127,11 +127,11 @@ Also split by `judge_type` into `model` (with `judge_run_id`, `trace_id`) and `h
 
 ### Statistics files
 
-`BTMetrics` and `RubricGeneratorMetrics` are single JSON objects with a `schema_version` (`bt_metrics_v1`, `rubric_generator_metrics_v1`), which is incremented when the format changes. `summarize_bt.py`, `evaluate_rubric.py` and `summarize_rubric.py` validate against the schema before writing and do not write a file that fails. Statistics files from the calibration stage (`comparison/metrics.json`, the `metrics.json` of each pairwise run) have no schema; `validate_gold_data.py` recomputes and checks them.
+`BTMetrics` and `RubricGeneratorMetrics` are single JSON objects with a `schema_version` (`bt_metrics_v1`, `rubric_generator_metrics_v1`), which is incremented when the format changes. `summarize_bt.py`, `evaluate_rubric.py` and `summarize_rubric.py` validate against the schema before writing and do not write a file that fails. The `metrics.json` of a single pairwise run has no schema. The statistics files from the calibration stage (`metrics.json` in `results/pairwise/comparison/` and `results/rubric/comparison/`) have no schema either; `validate_gold_data.py` recomputes and checks them.
 
 ### Dataset-level constraints
 
-What per-line schema checks cannot catch is checked when a dataset is built: `product_id` is unique and consistent across datasets; `source_id` matches the raw product; the two candidates of a pair are for the same product, have different IDs and both come from successful GenerationResults; a rubric `candidate_id` points to a successful candidate with the same `product_id`; human and model comparisons use the same candidates, product input and protocol version. A dataset's `manifest.json` records the schema version and hash, the source file hashes and the ID rules; the records themselves do not repeat these fields.
+What per-line schema checks cannot catch is checked when a dataset is built: `product_id` is unique and consistent across datasets; `source_id` matches the raw product; the two candidates of a pair are for the same product and have different IDs, and are both `success` on gold or `success`/`truncated` on test; a rubric `candidate_id` points to a candidate with text (the calibration sample uses only `success`) with the same `product_id`; human and model comparisons use the same candidates, product input and protocol version. A dataset's `manifest.json` records the schema version and hash, the source file hashes and the ID rules; the records themselves do not repeat these fields.
 
 ## 5. Calling models from code
 
@@ -150,7 +150,7 @@ print(response.text)
 
 - Supports the OpenAI-compatible protocol, Claude Messages, Google generateContent and local Ollama.
 - You can pass `json_mode` and native `provider_options`; the latter is merged directly into the request JSON but cannot override the model, the messages or the token limit. Provider settings, such as turning off thinking, go in the model's `request_options` in `models.toml`.
-- Retries are capped, and errors are returned in structured form; the client does not repair JSON output by the model and does not hide failures.
+- Retries are capped, and a final failure raises an `LLMError` (with the number of attempts, the HTTP status code and similar details); the client does not repair JSON output by the model and does not hide failures.
 - The Alibaba Cloud endpoint defaults to Beijing; set `DASHSCOPE_BASE_URL` to use another workspace.
 - Scripts load `.env` explicitly; do not put keys in code, logs or commits.
 
@@ -160,7 +160,7 @@ print(response.text)
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 ```
 
-All tests are offline and need no API key. They cover: the client (including Google), generation and retries, pair building, the workbench backends, both judges, BT and rubric statistics, data splitting, training helper scripts (no GPU or Colab needed), gold data validation, and document checks (`test_docs.py`: every document has both an English and a Chinese version, the switch line is correct, the two languages have the same headings, tables, code block counts and numbers, and the same link targets, and every relative link in the repository resolves).
+All tests are offline and need no API key. They cover: the client (including Google), generation and retries, pair building, the workbench backends, both judges, BT and rubric statistics, data splitting, training helper scripts (no GPU or Colab needed), gold data validation, and document checks (`test_docs.py`: every document has both an English and a Chinese version, the switch line is correct, the two languages have the same headings, tables, code block counts and numbers, and the same link targets, a Chinese version links to the Chinese version of any document that has one, and every relative link in the repository resolves).
 
 The frontend logic of the pairwise workbench has a separate Node test:
 

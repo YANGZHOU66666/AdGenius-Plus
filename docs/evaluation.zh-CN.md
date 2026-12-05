@@ -101,7 +101,7 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 
 - **入口**：[scripts/evaluate_pairwise.py](../scripts/evaluate_pairwise.py)，实现在 [eval/pairwise.py](../src/adgenius/eval/pairwise.py)。
 - **协议** `pairwise-v0.2`，prompt 是 [system_v2.txt](../prompts/eval/pairwise/system_v2.txt) 和 [user_v2.txt](../prompts/eval/pairwise/user_v2.txt)：问哪条广告对刷信息流的读者传达得更好，考虑清楚、有用的具体信息、吸引力、自然和聚焦。评委只看两条广告的文字，看不到商品资料、模型名称、ID 或人工标签。
-- **两个顺序**：每对按 AB、BA 各请求一次，两次相互独立。评委回答 `"1"` 或 `"2"` 加一句理由，脚本再映射回固定的候选 ID。合并两个顺序：
+- **两个顺序**：每对按 AB、BA 各请求一次，两次相互独立。评委回答 `"1"` 或 `"2"` 加一两句理由，脚本再映射回固定的候选 ID。合并两个顺序：
 
   | 状态 | 含义 |
   |---|---|
@@ -114,7 +114,7 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 - **入口**：[scripts/evaluate_rubric.py](../scripts/evaluate_rubric.py)，实现在 [eval/rubric.py](../src/adgenius/eval/rubric.py)。
 - **协议** `rubric-v0.2`，只判 `factual_support`。prompt 是 [system_v1.txt](../prompts/eval/rubric/system_v1.txt)（写入 v0.2 的核心规则和订书机示例，不含边界裁定表）和 [user_v1.txt](../prompts/eval/rubric/user_v1.txt)（商品资料加一条广告）。商品资料的渲染与生成、人工标注时相同；评委看不到模型名称、ID、人工标签和其他广告。
 - **输出**：严格 JSON `{"value", "conflicts": [{"ad", "information"}], "reason"}`，`value = false` 表示冲突。写入结果时，引用的原文并入 `reason`，格式为 `<理由> | conflicts: ad "…" vs information "…"`。判了冲突却没有引用原文的，按规则不算冲突，单独计数（`false_without_quoted_conflict`）。
-- **两种输入**：默认判 130 条 rubric 样本，用来和人工标签比较；加 `--candidates <生成文件…> --products <商品文件>` 时，判这些文件里每条有文字的广告（包括截断的），用来评测生成模型。`--generator-names` 给每个文件指定一个短名。
+- **两种输入**：默认判 130 条 rubric 样本，用来和人工标签比较；加 `--candidates <生成文件…> --products <商品文件>` 时，判这些文件里每条有文字的广告（包括截断的），用来评测生成模型；生成失败（`failed`）的条目没有广告可判，会跳过，并在 `skipped_failed_generations` 中按系统计数。`--generator-names` 给每个文件指定一个短名。
 
 ### 4.3 配置
 
@@ -123,7 +123,7 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 | 评委 | pairwise 配置 | rubric 配置 | 推理设置 |
 |---|---|---|---|
 | DeepSeek（`deepseek-flash`，默认） | `pairwise.toml`、`pairwise_deepseek.toml` | `rubric_deepseek.toml` | 关闭 thinking，temperature 0，最多 1,024 输出 token |
-| GPT-6 Luna | `pairwise_gpt6_luna.toml` | `rubric_gpt6_luna.toml` | reasoning effort none，temperature 0，最多 1,024 |
+| GPT-6 Luna（`gpt-6-luna`） | `pairwise_gpt6_luna.toml` | `rubric_gpt6_luna.toml` | reasoning effort none，temperature 0，最多 1,024 |
 | Qwen Flash（`qwen3.7-flash`） | `pairwise_qwen.toml` | `rubric_qwen.toml` | 关闭 thinking，temperature 0，最多 1,024 |
 | Claude Haiku（`claude-haiku-5-5`） | `pairwise_claude.toml` | `rubric_claude.toml` | adaptive thinking，effort low，不设 temperature，最多 2,048 |
 
@@ -140,7 +140,7 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 ```
 
 - **输出**：标准结果写到 `results/<pairwise|rubric>/<run_id>/`，进 Git；调用日志写到 `artifacts/<pairwise|rubric>/<run_id>/calls.jsonl`，只在本地。pairwise 的结果目录有 `results.jsonl`、`decisions.jsonl`、`metrics.json`、`manifest.json`；rubric 的有 `results.jsonl`、`metrics.json`、`manifest.json`。
-- **并发**：`--workers`，pairwise 默认 8，rubric 默认 6。并发数不影响结果，续跑时可以改。
+- **并发**：`--workers`，pairwise 默认 8，rubric 默认 6。并发数不影响结果，续跑时可以改。pairwise 在结果目录和日志目录上加了进程锁（`.run.lock`），同一 run ID 再开第二个进程会直接报错；rubric 没有进程锁，同一 run ID 不要同时开两个进程。
 - **重试**：pairwise 每个顺序最多 4 次（超时、408、429、5xx 会自动重试；JSON 无效、拒答、截断记为失败，重跑时再试）。rubric 每条最多 4 次，间隔 2、4、8 秒，网络错误和 JSON 解析失败都重试；仍失败的记为 `judge_failed`。
 - **续跑**：每次尝试立即追加到调用日志并落盘，日志是续跑的依据。用同一个 run ID 重跑，已成功的保留，只补失败或缺失的。结果文件在运行中最多每 15 秒刷新一次，结束或中断时按输入顺序完整写出。
 - **何时换 run ID**：manifest 记录了输入、prompt、配置、代码和 schema 的哈希。其中任何一项变了，续跑会被拒绝，必须换新的 run ID。不要为了续跑改旧的 manifest。
@@ -181,7 +181,8 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 
 - DeepSeek 一致率和 kappa 最高，**误报最少**。用评委比较生成模型时，误报会冤枉好广告，所以误报少比多抓几条更重要。
 - DeepSeek 的弱点是**漏判**：18 条人工冲突只抓到 12 条，所以它判出的冲突率偏低，适合比较系统之间的高低，不适合当作绝对冲突率。
-- DeepSeek、GPT、Claude 的区间大幅重叠，130 条不足以说明三者有显著差异。Qwen 的 kappa 接近 0，判断接近随机，24 次失败都是输出写满 1,024 token 也没写完 JSON。
+- DeepSeek、GPT、Claude 的区间大幅重叠，130 条不足以说明三者有显著差异。Qwen 的 kappa 接近 0，判断接近随机，24 次失败都是 JSON 没写完，其中 23 次输出达到了 1,024 token 上限。
+- 在人工判为无冲突的 30 条其他模型广告上，DeepSeek 和 GPT 没有误报，Claude 误报 1 条，Qwen 误报 5 条。
 - Claude 有 2 条判了冲突却没有引用原文；按规则改为无冲突后，一致率 0.931、kappa 0.703，仍低于 DeepSeek。
 
 三个较强评委都漏判或多数漏判的例子：
@@ -275,7 +276,7 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --pairs data/eval/t
 PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 份生成文件> --products data/eval/test/product_items.jsonl --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --run-id deepseek41_rubric_v1_test --workers 32
 ```
 
-`metrics.json` 给出每个系统的冲突率，以及同一批商品上两两系统的冲突率差。每个系统每件商品只有一个 0/1 结果，所以按商品 bootstrap 的区间可以**精确算出**，不用抽样（`bootstrap.method = "exact"`）。比较两个系统时，看配对差的区间是否跨过 0，比分别看两个系统各自的区间更准确。
+`metrics.json` 给出每个系统的冲突率，以及同一批商品上两两系统的冲突率差。每个系统每件商品只有一个 0/1 结果，所以按商品 bootstrap 的区间可以**精确算出**，不用抽样（`bootstrap.method = "exact"`）。比较两个系统时，看配对差的区间是否跨过 0，比分别看两个系统各自的区间更准确。某个系统一条冲突都没有时，它的区间会退化成 [0, 0]，这不说明结果没有不确定性。
 
 ## 9. 下结论的规则（事先定好）
 
@@ -288,7 +289,7 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 份�
 
 | 步骤 | 命令 | 是否调用 API |
 |---|---|---|
-| 重建 pair 和 rubric 样本 | `build_candidate_pairs.py --output <新路径>`、`build_rubric_sample.py --output <新路径>`，再与冻结文件比较 | 否 |
+| 重建 pair 和 rubric 样本 | `build_candidate_pairs.py --input data/eval/gold/results_*.jsonl --products data/eval/gold/product_items.jsonl --output <新路径>`、`build_rubric_sample.py --output <新路径>`，再与冻结文件比较 | 否 |
 | 核对 gold 数据、人工标签和校准统计 | `validate_gold_data.py` | 否 |
 | 重算 rubric 校准统计 | `compare_rubric.py` | 否 |
 | 生成 test 配对 | `build_bt_pairs.py --design configs/eval/bt/test_sft_opd_v1.toml --check` 查看计划，去掉 `--check` 写出 | 否 |

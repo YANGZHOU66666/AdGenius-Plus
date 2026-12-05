@@ -55,9 +55,9 @@ Products in all sets are stored as ProductItem ([schema](../metadata/schemas/pro
 | `source_id` | The raw `parent_asin` |
 | `product_info` | All fields of the raw record except `parent_asin`, kept as is: no cleaning, no filling in |
 
-gold and test are numbered from 0 in the line order of `data/processed/v1/`.
+gold and test are numbered from 0 in the line order of `data/processed/v1/`. train and dev keep the IDs from the train-pool index (assigned in raw-file order), so neither file is numbered consecutively from 0 and dev has no prefix of its own; for example, the first line of dev is `train_product_196397`.
 
-**What is stored and what is sent to a model are different.** The product information seen by generation, human labeling and the rubric judge is rendered to text by one function, [`render_product_information`](../src/adgenius/shared/product.py): product name, categories, features, description and filtered details. Price, ratings, images and videos are not sent. Details keys for manufacturer, model number, part number, rank, date first available, discontinued status and similar are not sent either.
+**What is stored and what is sent to a model are different.** The product information seen by generation, human labeling and the rubric judge is rendered to text by one function, [`render_product_information`](../src/adgenius/shared/product.py): product name, categories, features, description and filtered details. Price, ratings, images and videos are not sent. Details keys for manufacturer, model number, part number, rank, date first available, discontinued status (these 6 keys) are not sent either.
 
 ## 5. Test set
 
@@ -71,8 +71,8 @@ Entry point: [scripts/build_test_products.py](../scripts/build_test_products.py)
 
 Entry point: [scripts/build_train_split.py](../scripts/build_train_split.py). Output: `data/train/v1/`.
 
-1. Read the local train pool. Keep only the product with the smallest ID in each content group, then sort by `sha256("20261123:" + group_id)`.
-2. Check products in this order and drop those that have no title, have empty features and description, or whose rendered product information exceeds 6,000 characters. 10,127 products were checked; 1,917 were dropped for the first two reasons and 10 for length.
+1. Read the local train-pool index, and take the product data from the raw gzip file outside the repository (`--source`). Keep only the product with the smallest ID in each content group, then sort by `sha256("20261123:" + group_id)`.
+2. Check products in this order and drop those that have no title, have empty features and description, or whose rendered product information exceeds 6,000 characters. 10,127 products were checked: 1,917 had empty features and description, 10 were too long, and none lacked a title.
 3. The first 200 eligible products form dev and the next 8,000 form train. **The line order of train is the rank**: the first 1k, 2k, 4k and 8k rows are nested data scales, each containing the previous one.
 4. Write the two ProductItem files, `split_index.jsonl` (set, rank, content group and raw line number of each product) and the manifest, then check again: counts, hashes, no shared product, ASIN or content group between dev and train, no overlap with gold/test, and contiguous ranks.
 
@@ -114,7 +114,7 @@ A typical trace back: judge result → `pair_id` → two `candidate_id`s → gen
 | Raw data → split and train pool | Yes, deterministic | Raw file with matching hash, seed 20261028; write to a new directory |
 | Raw products → gold ProductItem | Not by script | There is no separate conversion script; the rules are in Section 4; use the frozen files |
 | Raw products → test ProductItem | Yes, byte for byte | `build_test_products.py --force` |
-| Train pool → train and dev | Yes, byte for byte | Local train pool; `build_train_split.py --force` |
+| Train pool → train and dev | Yes, byte for byte | Local train-pool index and the raw gzip file; `build_train_split.py --force` |
 | Products → teacher ads | Not verbatim | External model, temperature 1.0; the frozen files are authoritative |
 
 Whether the evaluation data (ads, pairs, labels, judge results) can be rebuilt is covered in [Evaluation](evaluation.md), Section 10.

@@ -97,7 +97,7 @@ Win rates are for the first system in each row.
 | Teacher vs SFT 8k | 529 / 289 / 182 | 0.673 [0.65, 0.70] | 0.674 |
 | Teacher vs OPD 8k | 591 / 251 / 158 | 0.717 [0.69, 0.74] | 0.715 |
 
-**Scale**: both methods improve with more data. The largest gain is from 1k to 2k, where the win rate between the two steps is about 0.60. Each further doubling gives a smaller gain; for SFT 2k→4k (0.518) the interval includes 0.5.
+**Scale**: both methods improve with more data. The largest gain is from 1k to 2k, where the win rate between the two steps is about 0.60. Each further doubling gives a smaller gain; for SFT 2k→4k (0.518) and OPD 2k→4k (0.522) the intervals include 0.5.
 
 ## 4. Factual accuracy: rubric
 
