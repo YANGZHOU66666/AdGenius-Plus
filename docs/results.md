@@ -15,9 +15,9 @@ The two evaluations point in opposite directions: **the judge prefers the ads wr
 | 4k | 0.493 [0.47, 0.52]: no evidence of a difference | −1.7 [−3.7, +0.3]: no evidence of a difference |
 | 8k | 0.446 [0.42, 0.47]: SFT better | −1.9 [−3.8, 0.0]: borderline; the upper end of the interval is exactly 0 |
 
-- **Ad quality:** With a single seed, OPD does not beat SFT at any scale, and SFT is significantly better at 2k and 8k. The plan's hypothesis that "OPD is more data-efficient when there are few products" is not supported: at 1k there is no difference between the two.
+- **Ad quality:** With a single seed, OPD does not beat SFT at any scale, and SFT is significantly better at 2k and 8k. The plan's hypothesis that "OPD is more data-efficient when there are few products" is not supported: at 1k there is no evidence of a difference between the two.
 - **Factual accuracy:** With a single seed, OPD has a lower conflict rate than SFT at all four scales. The gap is significant at 1k and 2k and borderline at 8k.
-- **Training itself has a clear effect:** After training on 1k products, both methods win about 0.88 of pairs against the untrained student, and the conflict rate drops from 17.9% to 7.7%–11.4%. More data improves both measures, but the gains slow down. The 397B teacher is still ahead: it wins 0.67 against SFT 8k and has a conflict rate of 2.8%.
+- **Training itself has a clear effect:** After training on 1k products, both methods win about 0.88 of pairs against the untrained student, and the conflict rate drops from 17.9% to 7.7%–11.4%. Overall, more data improves both measures, but not at every step: OPD's conflict rate goes from 7.7% at 1k to 7.9% at 2k, and at 2k→4k the win-rate intervals of both methods include 0.5. The 397B teacher is still ahead: it wins 0.67 against SFT 8k and has a conflict rate of 2.8%.
 
 The decision rule was fixed in advance ([Evaluation](evaluation.md) Section 9): a conclusion is drawn only when the interval excludes "no difference" (win rate 0.5, conflict rate difference 0). Both methods were trained with only 1 seed, so the intervals reflect only the variation from sampling products, not the variation from retraining. The win rate differences of 3 to 5 points at 2k and 8k, and the conflict rate differences of 2 to 4 points, could all come from training randomness.
 
@@ -32,7 +32,7 @@ The decision rule was fixed in advance ([Evaluation](evaluation.md) Section 9): 
 | `opd_1k` … `opd_8k` | OPD (`beta=0.5`, learning rate 2e-6) checkpoints at 1k/2k/4k/8k | 1 each at 1k and 2k; 0 at 4k and 8k | 0 |
 | `teacher_397b` | Qwen3.5-397B teacher | 0 | 0 |
 
-Truncated ads keep their original text and are evaluated as usual. A generation failure counts as a loss, but there were no failures in this run.
+Truncated ads keep their original text and are evaluated as usual. In pairwise, a generation failure counts as a loss; rubric skips items with no ad to judge. There were no failures in this run.
 
 **Judge**: both evaluations use DeepSeek (`deepseek-flash`). It had the highest agreement of all judges in both the pairwise and the rubric calibration; the reasons for the choice are in [Evaluation](evaluation.md) Section 5 and the [four-judge comparison](../results/pairwise/comparison/report.md). DeepSeek is not from the same model family as the student or the teacher.
 
@@ -97,7 +97,7 @@ Win rates are for the first system in each row.
 | Teacher vs SFT 8k | 529 / 289 / 182 | 0.673 [0.65, 0.70] | 0.674 |
 | Teacher vs OPD 8k | 591 / 251 / 158 | 0.717 [0.69, 0.74] | 0.715 |
 
-**Scale**: both methods improve with more data. The largest gain is from 1k to 2k, where the win rate between the two steps is about 0.60. Each further doubling gives a smaller gain; for SFT 2k→4k (0.518) and OPD 2k→4k (0.522) the intervals include 0.5.
+**Scale**: overall, both methods improve with more data. The largest gain is from 1k to 2k, where the win rate between the two steps is about 0.60. Later gains are smaller but do not shrink at every step: at 2k→4k the intervals of both methods include 0.5 (SFT 0.518, OPD 0.522), while at 4k→8k both methods improve significantly (SFT 0.561, OPD 0.540).
 
 ## 4. Factual accuracy: rubric
 
@@ -122,7 +122,7 @@ Win rates are for the first system in each row.
 | `opd_8k` | 61 | 6.1% [4.7, 7.6] |
 | `teacher_397b` | 28 | 2.8% [1.8, 3.9] |
 
-In total, 14 ads were judged as conflicts without quoting the product information. Under the rules these should not count as conflicts, but the table above still counts them. They are spread across the systems, 0 to 5 per system. If they are counted as no conflict instead, the 1k and 2k differences remain significant, and the 8k difference becomes −1.7 [−3.6, +0.2], no longer significant.
+In total, 14 ads were judged as conflicts without quoting the product information. Under the rules these should not count as conflicts, but the table above still counts them. They are spread across the systems, 0 to 5 per system. If they are counted as no conflict instead, the 1k and 2k differences remain significant, and the 8k difference becomes −1.7 [−3.6, +0.2], an interval that crosses 0 (in the official statistics the upper end is exactly 0, which is borderline).
 
 ### 4.3 Key differences
 
@@ -160,7 +160,7 @@ This is one possible explanation; this report does not test it. To test it, one 
 - **Judge coverage**: the pairwise judge does not check facts; the rubric judge misses about a third of the conflicts and was validated mainly on one kind of error.
 - **Scale curve**: the curve shows checkpoints from a single training pass, not separate runs trained to convergence at each scale.
 - **Scope**: the conclusions apply only to this teacher, these two judges and this task.
-- **Judge randomness**: even at temperature 0, about 5% of the decisions change when the same pair is judged again (a concurrency test outside the repository). The product-level bootstrap intervals already include this variation.
+- **Judge randomness**: even at temperature 0, about 5% of the decisions change when the same pair is judged again (a concurrency test outside the repository). The product-level bootstrap intervals take this one round of judgments as given and do not separately estimate the variation from rejudging.
 
 ## 7. Files and reproduction
 

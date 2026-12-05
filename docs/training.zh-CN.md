@@ -34,7 +34,7 @@ OPD 要求老师给学生采样出的每个 token 打 log-prob，所以老师必
 
 由此：老师和学生差距很大；关闭思考更好；397B 不是最强的写手，所以结论只能说"哪种方法更好地传递了**这个**老师的能力"。
 
-397B 有两个部署：SFT 的老师广告由阿里云百炼生成，OPD 的打分走 Tinker。Tinker 上的 397B 给百炼 397B 写的广告打出的平均 log-prob 为 −0.15 到 −0.31，本地 2B 给出 −1.14，间接说明两边是同一个模型。原计划逐 token 比较两边，没有做。
+397B 有两个部署：SFT 的老师广告由阿里云百炼生成，OPD 的打分走 Tinker。Tinker 上的 397B 给百炼 397B 写的广告打出的平均 log-prob 为 −0.15 到 −0.31，本地 2B 给出 −1.14。这与两边是同一个模型的预期一致，但只能说明百炼的输出在 Tinker 的 397B 上得分高，不能证明两个部署等价；原计划的逐 token 比较没有做，等价性待确认。
 
 ## 3. 两种方法
 
@@ -141,7 +141,7 @@ OPD 的学习率候选比 SFT 小一个量级，依据是冒烟测试（第 8 �
 
 - Tinker 的 `compute_logprobs` 只返回实际 token 的 log-prob；`sample()` 支持 `topk_prompt_logprobs`，top1 模式用它取老师首选的 token。学生不在 Tinker 上训练（Tinker 的训练只支持 LoRA）。
 - 同一条序列重复打分约有 0.03 nats/token 的波动。
-- 代理只把回答部分发给 Tinker。原来按最后一次出现的 assistant 开头定位回答，学生采样里再出现对话开头时前面的位置就不会打分；改为第一次出现的位置，有缺口时整条重新打分并记日志。修复后所有 run 都没有触发兜底。
+- 代理把完整序列（prompt 加回答）发给 Tinker，只请求回答位置的分数（`prompt_logprobs_last_n`）。原来按最后一次出现的 assistant 开头定位回答，学生采样里再出现对话开头时前面的位置就不会打分；改为第一次出现的位置，有缺口时整条重新打分并记日志。修复后所有 run 都没有触发兜底。
 
 **Colab 和 Drive**
 
@@ -227,19 +227,38 @@ python3 scripts/sft/build_sft_data.py                                # SFT 样�
 <trl-python> scripts/sft/check_sft_local.py                          # 本地检查，需要 trl 1.18 + transformers 5.23，CPU 即可
 ```
 
-选学习率（以 OPD 为例；SFT 换成 `scripts/sft/lr_sweep/` 下对应的脚本）：
+选学习率（OPD 和 SFT）：
 
 ```bash
 nohup caffeinate -i python3 scripts/opd/lr_sweep/watchdog.py --work-dir artifacts/train/opd_lr_sweep_rerun > /dev/null 2>&1 &
+nohup caffeinate -i python3 scripts/sft/lr_sweep/watchdog_sft.py --work-dir artifacts/train/sft_lr_sweep_rerun > /dev/null 2>&1 &
 ```
 
 ```bash
-python3 scripts/opd/lr_sweep/prepare_eval.py --work-dir artifacts/train/opd_lr_sweep_rerun beta1_lr5e-07__vs__beta1_lr1e-06 ...
-scripts/opd/lr_sweep/run_judge.sh artifacts/train/opd_lr_sweep_rerun beta1_lr5e-07__vs__beta1_lr1e-06 <judge_run_id>
-python3 scripts/opd/lr_sweep/select_from_pairwise.py --work-dir artifacts/train/opd_lr_sweep_rerun
+# OPD：每个 beta 内 3 场，共 6 场。比较对写成 <runA>__vs__<runB>；run ID 必须按选择脚本的固定命名
+W=artifacts/train/opd_lr_sweep_rerun
+python3 scripts/opd/lr_sweep/prepare_eval.py --work-dir $W \
+  beta1_lr5e-07__vs__beta1_lr1e-06 beta1_lr5e-07__vs__beta1_lr2e-06 beta1_lr1e-06__vs__beta1_lr2e-06 \
+  beta0.5_lr5e-07__vs__beta0.5_lr1e-06 beta0.5_lr5e-07__vs__beta0.5_lr2e-06 beta0.5_lr1e-06__vs__beta0.5_lr2e-06
+scripts/opd/lr_sweep/run_judge.sh $W beta1_lr5e-07__vs__beta1_lr1e-06 opd_sweep_dev_b1_lr5e7_vs_lr1e6
+# 其余 5 场同理，run ID 为 opd_sweep_dev_b{1,05}_lr{5e7,1e6}_vs_lr{1e6,2e6}（两个学习率按从小到大）
+python3 scripts/opd/lr_sweep/select_from_pairwise.py --work-dir $W
+# 选择脚本输出 final.pending（决赛比较对）和 final.judge_run_id；评审决赛后再运行一次
+python3 scripts/opd/lr_sweep/prepare_eval.py --work-dir $W <final.pending>
+scripts/opd/lr_sweep/run_judge.sh $W <final.pending> <final.judge_run_id>
+python3 scripts/opd/lr_sweep/select_from_pairwise.py --work-dir $W
+
+# SFT：3 场，没有决赛
+W=artifacts/train/sft_lr_sweep_rerun
+python3 scripts/sft/lr_sweep/prepare_eval_sft.py --work-dir $W \
+  sft_lr5e-06__vs__sft_lr1e-05 sft_lr5e-06__vs__sft_lr2e-05 sft_lr1e-05__vs__sft_lr2e-05
+scripts/sft/lr_sweep/run_judge.sh $W sft_lr5e-06__vs__sft_lr1e-05 sft_sweep_dev_lr5e6_vs_lr1e5
+scripts/sft/lr_sweep/run_judge.sh $W sft_lr5e-06__vs__sft_lr2e-05 sft_sweep_dev_lr5e6_vs_lr2e5
+scripts/sft/lr_sweep/run_judge.sh $W sft_lr1e-05__vs__sft_lr2e-05 sft_sweep_dev_lr1e5_vs_lr2e5
+python3 scripts/sft/lr_sweep/select_sft.py --work-dir $W
 ```
 
-`select_sft.py` 默认从 `artifacts/train/opd_lr_sweep_v1/runs/base/dev.jsonl` 读未训练学生的 dev 输出（算护栏指标用），没有时用 `--base-dev` 指定。
+`select_sft.py` 默认从 `artifacts/train/opd_lr_sweep_v1/runs/base/dev.jsonl` 读未训练学生的 dev 输出（算护栏指标用），没有时用 `--base-dev` 指定。每场比较的评审结果写到工作目录的 `eval/pairwise/<run ID>/`，选择脚本按固定的 run ID 去读，所以 run ID 不能自己起名。
 
 正式训练：
 

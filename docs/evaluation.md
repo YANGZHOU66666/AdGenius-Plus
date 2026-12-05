@@ -30,7 +30,7 @@ flowchart LR
   CAL --> RB
 ```
 
-gold is used only to calibrate the judges. test is evaluated once, at the end, and takes no part in prompt tuning, judge selection or learning-rate selection. The sources of the two product sets are in [Data](data.md).
+gold is used for human labeling, for setting the rubric rules and for calibrating the judges. test is evaluated once, at the end, and takes no part in prompt tuning, judge selection or learning-rate selection. Neither takes part in student training or learning-rate selection. The sources of the two product sets are in [Data](data.md).
 
 ## 2. gold calibration set
 
@@ -46,6 +46,8 @@ gold is 100 products. The files are in `data/eval/gold/`; the products are in `p
 | `longcat` | `LongCat-2.5` | LongCat |
 
 The 4 models share one system prompt (a short English ad, one or two sentences, preferably under 25 words and at most 35 words, using only information supported by the product information), temperature 0.2. `render_product_information` renders the product information as text: product name, category, features, description and filtered details; price, rating and images are not sent. Failed items were rerun with the original settings using [retry_failed_candidates.py](../scripts/retry_failed_candidates.py); in the end all 400 succeeded. Results are in `results_<alias>.jsonl`; prompt, model and parameters are recorded in `manifest.json`.
+
+The existing 400 ads need no new API calls. To run a separate generation, give a new output directory: `generate_candidates.py --input data/eval/gold/product_items.jsonl --output-dir artifacts/generation/<new run>`; to rerun that run's failed items, use `retry_failed_candidates.py --source-dir artifacts/generation/<new run>`. Both scripts refuse to overwrite existing files, and a new run does not replace the frozen data in `data/eval/gold/`.
 
 **100 pairs** ([build_candidate_pairs.py](../scripts/build_candidate_pairs.py)). One pair is drawn per product: with seed 42, a separate random number generator is built for each product, and 2 of the 4 models are drawn uniformly. The counts of the six model combinations are random and were not forced to balance; see `candidate_pairs.manifest.json`.
 
@@ -93,6 +95,8 @@ Open http://127.0.0.1:8766/?annotator_id=zhou .
 
 Both workbenches use file locks, revision checks and atomic writes to keep several open pages from corrupting a file. A different `annotator_id` writes to a separate file.
 
+**Note: by default the workbenches open the official labels.** Editing them changes the gold data hash; afterwards the matching manifest must be updated and the comparison statistics rerun (otherwise `validate_gold_data.py` fails). Another annotator should use their own ID, for example `?annotator_id=chengkai` in the URL or `--annotator chengkai` at startup; the labels then go to a separate `pairwise_annotations_chengkai.jsonl` or `rubric_annotations_chengkai.jsonl`.
+
 ## 4. LLM judges
 
 The two judges share one model client ([shared/llm.py](../src/adgenius/shared/llm.py)), one way of running and one output layout.
@@ -113,7 +117,7 @@ The two judges share one model client ([shared/llm.py](../src/adgenius/shared/ll
 
 - **Entry point**: [scripts/evaluate_rubric.py](../scripts/evaluate_rubric.py); implementation in [eval/rubric.py](../src/adgenius/eval/rubric.py).
 - **Protocol** `rubric-v0.2`, judging only `factual_support`. The prompts are [system_v1.txt](../prompts/eval/rubric/system_v1.txt) (the core v0.2 rules and the stapler example, without the boundary-ruling table) and [user_v1.txt](../prompts/eval/rubric/user_v1.txt) (product information plus one ad). The product information is rendered the same way as in generation and human labeling. The judge does not see model names, IDs, human labels or other ads.
-- **Output**: strict JSON `{"value", "conflicts": [{"ad", "information"}], "reason"}`; `value = false` means conflict. When results are written, the quoted text is merged into `reason` in the format `<reason> | conflicts: ad "…" vs information "…"`. A conflict verdict without quoted text does not count as a conflict under the rules and is counted separately (`false_without_quoted_conflict`).
+- **Output**: one JSON object with the fields `value` (boolean; `false` means conflict), `conflicts` (a list; each entry holds two quoted texts, `ad` and `information`) and `reason`. When results are written, the quoted text is merged into `reason` in the format `<reason> | conflicts: ad "…" vs information "…"`. Under the labeling rules, a conflict verdict without quoted text should not count as a conflict; the official statistics still count it as a conflict according to the judge's `value`, and only count such items separately (`false_without_quoted_conflict`). A sensitivity analysis that recounts them as no conflict is in [Results](results.md) Section 4.2.
 - **Two inputs**: by default the judge rates the 130 rubric samples, for comparison with human labels. With `--candidates <generation files…> --products <product file>`, it rates every ad with text in those files (including truncated ones), to evaluate generation models; failed generations (`failed`) have no ad to judge, so they are skipped and counted per system in `skipped_failed_generations`. `--generator-names` gives each file a short name.
 
 ### 4.3 Configuration
@@ -135,8 +139,11 @@ Claude uses native JSON schema output; the other three use JSON mode plus local 
 # Check inputs and output locations only; no key needed, no API calls
 PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new --dry-run
 
-# Try a small run with --limit first, then run in full
-PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new --limit 2
+# Try a small run with --limit first (it selects different pairs, so it needs its own run ID)
+PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new_pilot --limit 2
+
+# Full run
+PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new
 ```
 
 - **Output**: standard results go to `results/<pairwise|rubric>/<run_id>/` and are in Git; call logs go to `artifacts/<pairwise|rubric>/<run_id>/calls.jsonl` and stay local. A pairwise result directory has `results.jsonl`, `decisions.jsonl`, `metrics.json` and `manifest.json`; a rubric one has `results.jsonl`, `metrics.json` and `manifest.json`.
@@ -263,6 +270,7 @@ With 16 comparisons and 10 systems the cycle rank is 7, so the fit check is mean
 The frozen pairwise judge rates these 16,000 pairs (32,000 calls, all successful), without human labels:
 
 ```bash
+# The command actually used; use a new --run-id to rerun
 PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --pairs data/eval/test/bt_pairs_test_sft_opd_v1.jsonl --no-human-annotations --run-id deepseek41_test_sft_opd_v1 --workers 32
 ```
 
@@ -273,7 +281,13 @@ Then [summarize_bt.py](../scripts/summarize_bt.py) fits the model; it calls no A
 The frozen rubric judge rates all 10,000 ads from the 10 systems in a single run (`deepseek41_rubric_v1_test`; all 10,000 calls succeeded on the first attempt):
 
 ```bash
-PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 generation files> --products data/eval/test/product_items.jsonl --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --run-id deepseek41_rubric_v1_test --workers 32
+# The command actually used; use a new --run-id to rerun
+R=results/training/test_references_v1/generations/test
+S=results/training/sft_formal_v1/generations/test
+O=results/training/opd_formal_v1/generations/test
+PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py \
+  --candidates $R/student_untrained.jsonl $S/scale_{1k,2k,4k,8k}.jsonl $O/scale_{1k,2k,4k,8k}.jsonl $R/teacher_qwen397b.jsonl \
+  --products data/eval/test/product_items.jsonl --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --run-id deepseek41_rubric_v1_test --workers 32
 ```
 
 `metrics.json` gives each system's conflict rate and the conflict-rate difference for every pair of systems on the same products. Each system has only one 0/1 result per product, so the product-level bootstrap interval can be **computed exactly**, without sampling (`bootstrap.method = "exact"`). When comparing two systems, checking whether the interval of the paired difference crosses 0 is more accurate than looking at each system's own interval. When a system has no conflicts at all, its interval collapses to [0, 0]; this does not mean the result has no uncertainty.
@@ -289,10 +303,10 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 gene
 
 | Step | Command | Calls API |
 |---|---|---|
-| Rebuild pairs and rubric samples | `build_candidate_pairs.py --input data/eval/gold/results_*.jsonl --products data/eval/gold/product_items.jsonl --output <new path>`, `build_rubric_sample.py --output <new path>`, then compare with the frozen files | No |
+| Rebuild pairs and rubric samples | `build_candidate_pairs.py --input data/eval/gold/results_*.jsonl --products data/eval/gold/product_items.jsonl --output <new path>`, `build_rubric_sample.py --output <new path>`, then compare with the frozen files. Without `--output`, the sampling script overwrites the frozen sample | No |
 | Check gold data, human labels and calibration statistics | `validate_gold_data.py` | No |
-| Recompute rubric calibration statistics | `compare_rubric.py` | No |
-| Build test pairs | `build_bt_pairs.py --design configs/eval/bt/test_sft_opd_v1.toml --check` to view the plan; drop `--check` to write | No |
+| Recompute rubric calibration statistics | `compare_rubric.py --output-dir /tmp/rubric_comparison_check`; without `--output-dir` it overwrites the official results | No |
+| Build test pairs | `build_bt_pairs.py --design configs/eval/bt/test_sft_opd_v1.toml --check` to view the plan; drop `--check` and add `--output /tmp/bt_pairs_check.jsonl` to write (the default path already holds the frozen file, which the script refuses to overwrite) | No |
 | Recompute BT scores | `summarize_bt.py --design … --results results/pairwise/deepseek41_test_sft_opd_v1/results.jsonl --output-dir /tmp/bt_check` | No |
 | Recompute test conflict rates | `summarize_rubric.py --run-dir results/rubric/deepseek41_rubric_v1_test --generator-names … --output /tmp/rubric_check.json` | No |
 | Call the judges again | `evaluate_pairwise.py`, `evaluate_rubric.py`, with a new run ID | Yes; results are not guaranteed to be the same |

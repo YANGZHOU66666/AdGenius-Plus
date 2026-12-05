@@ -1,6 +1,6 @@
 # data/
 
-Frozen datasets shared in Git. How each one is built is in [docs/data.md](../docs/data.md); the gold labels and the test pairs are covered in [docs/evaluation.md](../docs/evaluation.md). Every directory has a manifest with counts, sources and hashes.
+Frozen datasets shared in Git. How each one is built is in [docs/data.md](../docs/data.md); the gold labels and the test pairs are covered in [docs/evaluation.md](../docs/evaluation.md). Each dataset's counts, sources and hashes are in a manifest: most directories have their own, while the sources and hashes of `processed/v1/` are in `splits/v1/manifest.json`.
 
 | Path | Contents |
 |---|---|

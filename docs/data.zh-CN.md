@@ -12,12 +12,12 @@
 
 | 集合 | 数量 | 用途 | 位置 |
 |---|---:|---|---|
-| gold | 100 | 只用于评委校准和人工标注 | `data/eval/gold/` |
+| gold | 100 | 人工标注、制定 rubric 规则和校准评委 | `data/eval/gold/` |
 | test | 1,000 | 只在最后评测一次 | `data/eval/test/` |
 | train | 8,000 | 训练；前 1k/2k/4k/8k 行是四个嵌套的数据规模 | `data/train/v1/` |
 | dev | 200 | 选学习率、监控训练 | `data/train/v1/` |
 
-四个集合互不重叠。gold 和 test 不参与训练、prompt 调整、学习率选择或评委选择。
+四个集合互不重叠。gold 用于人工标注、制定 rubric 规则和选择评委；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。gold 和 test 都不参与学生训练和学习率选择。
 
 ```mermaid
 flowchart LR

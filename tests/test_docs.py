@@ -3,11 +3,12 @@
 Every document in docs/ (and the root README) exists as English X.md plus Chinese X.zh-CN.md. The two versions
 must carry the language switch line, have the same structure (heading levels, table rows, code blocks), mention
 the same numbers outside code blocks, and link to the same targets; a Chinese version links to the
-Chinese version of any document that has one. Every relative link in any tracked Markdown
-file must resolve to an existing file.
+Chinese version of any document that has one. Every relative link in any Markdown file tracked by Git
+must resolve to an existing file.
 """
 
 import re
+import subprocess
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -61,11 +62,15 @@ def link_targets(text: str, chinese: bool) -> set[str]:
 
 
 def markdown_files() -> list[Path]:
-    files = []
-    for path in ROOT.rglob("*.md"):
-        if not SKIP_DIRS.intersection(path.relative_to(ROOT).parts):
-            files.append(path)
-    return sorted(files)
+    """Markdown files tracked by Git (local untracked notes are ignored); falls back to a directory walk."""
+    try:
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], cwd=ROOT, capture_output=True,
+                                check=True).stdout.decode().split("\0")
+        paths = [ROOT / name for name in listed if name]
+    except (OSError, subprocess.CalledProcessError):
+        paths = list(ROOT.rglob("*.md"))
+    return sorted(path for path in paths
+                  if path.exists() and not SKIP_DIRS.intersection(path.relative_to(ROOT).parts))
 
 
 class BilingualDocsTest(unittest.TestCase):

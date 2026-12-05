@@ -25,7 +25,7 @@ Both are evaluated with LLM judges that were first calibrated against human labe
 Win rate counts both judge orders won as 1 and a split as 0.5. Intervals are product-level bootstrap intervals; the Δ intervals are computed exactly. Bold marks differences whose interval excludes no difference (0.5 or 0).
 
 - **Quality favors SFT; faithfulness favors OPD.** Pairwise point estimates favor SFT at every scale, significantly at 2k and 8k. OPD has fewer judged contradictions with the product information at every scale, significantly at 1k and 2k and borderline at 8k.
-- **Most of the gain comes from the first 1k products.** Against the untrained student, SFT 1k and OPD 1k win 0.88 and 0.87 of pairs, and the conflict rate drops from 17.9% to 7.7–11.4%. More data still helps, but less.
+- **Most of the gain comes from the first 1k products.** Against the untrained student, SFT 1k and OPD 1k win 0.88 and 0.87 of pairs, and the conflict rate drops from 17.9% to 7.7–11.4%. More data still helps overall, but by less, and not significantly at every step.
 - **The teacher is still clearly ahead**: Bradley–Terry score 3.53 versus 2.80 (SFT 8k) and 2.61 (OPD 8k), conflict rate 2.8%.
 - **Why the two judges disagree**: the pairwise judge sees only the two ads, not the product, so it cannot catch a claim that contradicts the product. Quality and faithfulness have to be measured separately.
 

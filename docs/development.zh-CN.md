@@ -106,6 +106,7 @@ tests/                 离线测试
 
 - `model`：`candidate_mapping` 固定 A、B 各是哪个候选；`pairwise_result` 恰好两项，一个 `AB`、一个 `BA`，两次调用相互独立。BA 时选 A 仍指 `candidate_mapping.A`。每次调用有自己的 `trace_id`。
 - `human`：记录顶层有 `annotator_id` 和 `annotation_set_id`，没有 `trace_id`；`presentation` 记录标注者实际看到的 A/B，`pairwise_result` 是单个对象。
+- 跨文件比较人工和模型时，一律用 `pair_id` 加 `winner_candidate_id`，不能比较字母 A/B：人工每次打开时左右重新随机，模型的 A/B 是 `candidate_mapping` 的固定映射。
 
 每次判断的状态：
 
@@ -127,11 +128,11 @@ tests/                 离线测试
 
 ### 统计文件
 
-`BTMetrics` 和 `RubricGeneratorMetrics` 是单个 JSON 对象，带 `schema_version`（`bt_metrics_v1`、`rubric_generator_metrics_v1`），格式变化时递增。`summarize_bt.py`、`evaluate_rubric.py`、`summarize_rubric.py` 在写文件前按 schema 校验，不合格不写。单次 pairwise 运行的 `metrics.json` 不用 schema。校准阶段的统计文件（`results/pairwise/comparison/` 和 `results/rubric/comparison/` 下的 `metrics.json`）也不用 schema，由 `validate_gold_data.py` 重算核对。
+`BTMetrics` 和 `RubricGeneratorMetrics` 是单个 JSON 对象，带 `schema_version`（`bt_metrics_v1`、`rubric_generator_metrics_v1`），格式变化时递增。`summarize_bt.py`、`evaluate_rubric.py`、`summarize_rubric.py` 在写文件前按 schema 校验，不合格不写。单次 pairwise 运行的 `metrics.json` 不用 schema。校准阶段的统计文件（`results/pairwise/comparison/` 和 `results/rubric/comparison/` 下的 `metrics.json`）也不用 schema。`validate_gold_data.py` 只核对数据哈希并重算其中的点统计（一致率等），区间和 token 数不重算。rubric 的汇总可以用 `compare_rubric.py` 重建；四评委 pairwise 汇总的 bootstrap 区间和报告是当时离线分析的产物，没有一键重建的脚本。
 
 ### 数据集级约束
 
-逐行 schema 检查不了的，在构建数据集时检查：`product_id` 唯一且跨数据集一致；`source_id` 与原始商品对应；pair 两条候选同商品、不同 ID，来自 gold 时都是 `success`，来自 test 时是 `success` 或 `truncated`；rubric 的 `candidate_id` 指向有文字的候选（校准样本只用 `success`）且 `product_id` 一致；人工和模型比较时用同样的候选、商品输入和协议版本。数据集的 `manifest.json` 记录 schema 版本和哈希、来源文件哈希和 ID 规则，记录本身不重复这些字段。
+逐行 schema 检查不了的，在构建数据集时检查：`product_id` 唯一且跨数据集一致；`source_id` 与原始商品对应；pair 两条候选同商品、不同 ID，来自 gold 时都是 `success`，来自 test 时是 `success` 或 `truncated`；rubric 的 `candidate_id` 指向有文字的候选（校准样本只用 `success`）且 `product_id` 一致；人工和模型比较时用同样的候选；输入条件和协议版本不一定相同（pairwise 人工看商品资料、用 `pairwise-v0.1`，模型只看广告、用 `pairwise-v0.2`；rubric 两边都看商品资料、都用 `rubric-v0.2`），评委运行的 manifest 分别记录。数据集的 `manifest.json` 记录 schema 版本和哈希、来源文件哈希和 ID 规则，记录本身不重复这些字段。
 
 ## 5. 在代码里调用模型
 
@@ -160,7 +161,7 @@ print(response.text)
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 ```
 
-全部离线，不需要 API key。覆盖：客户端（含 Google）、生成和重试、pair 构建、标注台后端、两个评委、BT 和 rubric 统计、数据划分、训练辅助脚本（不需要 GPU 或 Colab）、gold 数据校验，以及文档检查（`test_docs.py`：每篇文档的中英文版本都在、切换行正确、两种语言的标题/表格/代码块数量和数字、链接目标一致，中文版链接到有中文版的文档时用中文版，全仓库相对链接都能解析）。
+全部离线，不需要 API key。覆盖：客户端（含 Google）、生成和重试、pair 构建、标注台后端、两个评委、BT 和 rubric 统计、数据划分、训练辅助脚本（不需要 GPU 或 Colab）、gold 数据校验，以及文档检查（`test_docs.py`：每篇文档的中英文版本都在、切换行正确、两种语言的标题/表格/代码块数量和数字、链接目标一致，中文版链接到有中文版的文档时用中文版，Git 跟踪的 Markdown 文件里的相对链接都能解析）。
 
 pairwise 标注台的前端逻辑另有一个 Node 测试：
 

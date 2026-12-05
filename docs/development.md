@@ -106,6 +106,7 @@ There are two kinds, by `judge_type`:
 
 - `model`: `candidate_mapping` fixes which candidate is A and which is B; `pairwise_result` has exactly two entries, one `AB` and one `BA`, from two independent calls. In BA, choosing A still means `candidate_mapping.A`. Each call has its own `trace_id`.
 - `human`: the record has top-level `annotator_id` and `annotation_set_id` and no `trace_id`; `presentation` records the A/B the annotator actually saw, and `pairwise_result` is a single object.
+- When comparing human and model judgments across files, always use `pair_id` plus `winner_candidate_id`, never the letters A/B: a human's left/right order is reshuffled every time a pair is opened, while a model's A/B is the fixed `candidate_mapping`.
 
 Status of each judgment:
 
@@ -127,11 +128,11 @@ Also split by `judge_type` into `model` (with `judge_run_id`, `trace_id`) and `h
 
 ### Statistics files
 
-`BTMetrics` and `RubricGeneratorMetrics` are single JSON objects with a `schema_version` (`bt_metrics_v1`, `rubric_generator_metrics_v1`), which is incremented when the format changes. `summarize_bt.py`, `evaluate_rubric.py` and `summarize_rubric.py` validate against the schema before writing and do not write a file that fails. The `metrics.json` of a single pairwise run has no schema. The statistics files from the calibration stage (`metrics.json` in `results/pairwise/comparison/` and `results/rubric/comparison/`) have no schema either; `validate_gold_data.py` recomputes and checks them.
+`BTMetrics` and `RubricGeneratorMetrics` are single JSON objects with a `schema_version` (`bt_metrics_v1`, `rubric_generator_metrics_v1`), which is incremented when the format changes. `summarize_bt.py`, `evaluate_rubric.py` and `summarize_rubric.py` validate against the schema before writing and do not write a file that fails. The `metrics.json` of a single pairwise run has no schema. The statistics files from the calibration stage (`metrics.json` in `results/pairwise/comparison/` and `results/rubric/comparison/`) have no schema either. `validate_gold_data.py` only checks the data hashes and recomputes their point statistics (agreement and so on); intervals and token totals are not rechecked. The rubric summary can be rebuilt with `compare_rubric.py`; the bootstrap intervals and report of the four-judge pairwise summary come from an offline analysis at the time and have no one-step rebuild script.
 
 ### Dataset-level constraints
 
-What per-line schema checks cannot catch is checked when a dataset is built: `product_id` is unique and consistent across datasets; `source_id` matches the raw product; the two candidates of a pair are for the same product and have different IDs, and are both `success` on gold or `success`/`truncated` on test; a rubric `candidate_id` points to a candidate with text (the calibration sample uses only `success`) with the same `product_id`; human and model comparisons use the same candidates, product input and protocol version. A dataset's `manifest.json` records the schema version and hash, the source file hashes and the ID rules; the records themselves do not repeat these fields.
+What per-line schema checks cannot catch is checked when a dataset is built: `product_id` is unique and consistent across datasets; `source_id` matches the raw product; the two candidates of a pair are for the same product and have different IDs, and are both `success` on gold or `success`/`truncated` on test; a rubric `candidate_id` points to a candidate with text (the calibration sample uses only `success`) with the same `product_id`; human and model comparisons use the same candidates, but the input conditions and protocol versions may differ (in pairwise, the human sees the product information and uses `pairwise-v0.1`, while the model sees only the ads and uses `pairwise-v0.2`; in rubric, both see the product information and use `rubric-v0.2`), and the judge run's manifest records each. A dataset's `manifest.json` records the schema version and hash, the source file hashes and the ID rules; the records themselves do not repeat these fields.
 
 ## 5. Calling models from code
 
@@ -160,7 +161,7 @@ print(response.text)
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 ```
 
-All tests are offline and need no API key. They cover: the client (including Google), generation and retries, pair building, the workbench backends, both judges, BT and rubric statistics, data splitting, training helper scripts (no GPU or Colab needed), gold data validation, and document checks (`test_docs.py`: every document has both an English and a Chinese version, the switch line is correct, the two languages have the same headings, tables, code block counts and numbers, and the same link targets, a Chinese version links to the Chinese version of any document that has one, and every relative link in the repository resolves).
+All tests are offline and need no API key. They cover: the client (including Google), generation and retries, pair building, the workbench backends, both judges, BT and rubric statistics, data splitting, training helper scripts (no GPU or Colab needed), gold data validation, and document checks (`test_docs.py`: every document has both an English and a Chinese version, the switch line is correct, the two languages have the same headings, tables, code block counts and numbers, and the same link targets, a Chinese version links to the Chinese version of any document that has one, and every relative link in the Markdown files tracked by Git resolves).
 
 The frontend logic of the pairwise workbench has a separate Node test:
 

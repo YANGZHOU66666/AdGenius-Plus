@@ -12,12 +12,12 @@ The product information comes from the Office Products metadata of Amazon Review
 
 | Set | Size | Use | Location |
 |---|---:|---|---|
-| gold | 100 | Judge calibration and human labels only | `data/eval/gold/` |
+| gold | 100 | Human labels, rubric rules and judge calibration | `data/eval/gold/` |
 | test | 1,000 | Final evaluation only, run once | `data/eval/test/` |
 | train | 8,000 | Training; the first 1k/2k/4k/8k rows are four nested data scales | `data/train/v1/` |
 | dev | 200 | Learning-rate selection and training monitoring | `data/train/v1/` |
 
-The four sets do not overlap. gold and test are not used for training, prompt tuning, learning-rate selection or judge selection.
+The four sets do not overlap. gold is used for human labeling, for setting the rubric rules and for choosing the judge. test is evaluated once at the end and takes no part in prompt tuning, judge selection or learning-rate selection. Neither gold nor test is used for student training or learning-rate selection.
 
 ```mermaid
 flowchart LR

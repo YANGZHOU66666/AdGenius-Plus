@@ -30,7 +30,7 @@ flowchart LR
   CAL --> RB
 ```
 
-gold 只用于校准评委；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。两个商品集合的来源见[数据](data.zh-CN.md)。
+gold 用于人工标注、制定 rubric 规则和校准评委；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。两者都不参与学生训练和学习率选择。两个商品集合的来源见[数据](data.zh-CN.md)。
 
 ## 2. gold 校准集
 
@@ -46,6 +46,8 @@ gold 是 100 件商品，文件在 `data/eval/gold/`，商品是 `product_items.
 | `longcat` | `LongCat-2.5` | LongCat |
 
 4 个模型用同一个系统提示（英文短广告，一到两句，最好少于 25 词、最多 35 词，只用资料里有依据的信息），temperature 0.2。商品资料由 `render_product_information` 渲染成文本：商品名、类别、features、description 和筛选后的 details，不发价格、评分和图片。生成失败的条目用 [retry_failed_candidates.py](../scripts/retry_failed_candidates.py) 按原设置补跑，最终 400 条全部成功。结果在 `results_<别名>.jsonl`，prompt、模型和参数记在 `manifest.json`。
+
+现有 400 条不需要再调用 API。要另做一批生成，指定新的输出目录：`generate_candidates.py --input data/eval/gold/product_items.jsonl --output-dir artifacts/generation/<新运行>`；补跑这批的失败条目用 `retry_failed_candidates.py --source-dir artifacts/generation/<新运行>`。两个脚本都拒绝覆盖已有文件，新运行也不会替换 `data/eval/gold/` 里的冻结数据。
 
 **100 个 pair**（[build_candidate_pairs.py](../scripts/build_candidate_pairs.py)）。每件商品抽 1 对：用 seed 42 为每个商品单独建随机数生成器，从 4 个模型中均匀抽 2 个。六种模型组合的数量是随机的，没有强行配平，见 `candidate_pairs.manifest.json`。
 
@@ -93,6 +95,8 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 
 两个标注台都用文件锁、修订号比对和原子写入防止多个页面同时写坏文件；换一个 `annotator_id` 会写到独立的文件。
 
+**注意：默认打开的就是正式标签。** 在里面改动会改变 gold 数据的哈希，之后要更新对应的 manifest 并重跑比较统计（否则 `validate_gold_data.py` 会报错）。另一位标注者应使用自己的 ID，例如网址用 `?annotator_id=chengkai`，或启动时加 `--annotator chengkai`，标签写到独立的 `pairwise_annotations_chengkai.jsonl` 或 `rubric_annotations_chengkai.jsonl`。
+
 ## 4. LLM 评委
 
 两个评委共用同一个模型客户端（[shared/llm.py](../src/adgenius/shared/llm.py)）、同一套运行方式和输出布局。
@@ -113,7 +117,7 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 
 - **入口**：[scripts/evaluate_rubric.py](../scripts/evaluate_rubric.py)，实现在 [eval/rubric.py](../src/adgenius/eval/rubric.py)。
 - **协议** `rubric-v0.2`，只判 `factual_support`。prompt 是 [system_v1.txt](../prompts/eval/rubric/system_v1.txt)（写入 v0.2 的核心规则和订书机示例，不含边界裁定表）和 [user_v1.txt](../prompts/eval/rubric/user_v1.txt)（商品资料加一条广告）。商品资料的渲染与生成、人工标注时相同；评委看不到模型名称、ID、人工标签和其他广告。
-- **输出**：严格 JSON `{"value", "conflicts": [{"ad", "information"}], "reason"}`，`value = false` 表示冲突。写入结果时，引用的原文并入 `reason`，格式为 `<理由> | conflicts: ad "…" vs information "…"`。判了冲突却没有引用原文的，按规则不算冲突，单独计数（`false_without_quoted_conflict`）。
+- **输出**：一个 JSON 对象，字段为 `value`（布尔，`false` 表示冲突）、`conflicts`（列表，每项是 `ad` 和 `information` 两段原文）和 `reason`。写入结果时，引用的原文并入 `reason`，格式为 `<理由> | conflicts: ad "…" vs information "…"`。按标注规则，判了冲突却没有引用原文的不应算冲突；但正式统计仍按评委的 `value` 计为冲突，只把这类条目单独计数（`false_without_quoted_conflict`）。把它们改算为无冲突的敏感性分析见[结果](results.zh-CN.md)第 4.2 节。
 - **两种输入**：默认判 130 条 rubric 样本，用来和人工标签比较；加 `--candidates <生成文件…> --products <商品文件>` 时，判这些文件里每条有文字的广告（包括截断的），用来评测生成模型；生成失败（`failed`）的条目没有广告可判，会跳过，并在 `skipped_failed_generations` 中按系统计数。`--generator-names` 给每个文件指定一个短名。
 
 ### 4.3 配置
@@ -135,8 +139,11 @@ Claude 用原生 JSON schema 输出，其他三家用 JSON mode 加本地校验�
 # 只核对输入和输出位置，不需要密钥，不调用 API
 PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new --dry-run
 
-# 先用 --limit 小规模试跑，再全量
-PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new --limit 2
+# 先用 --limit 小规模试跑（试跑选中的 pair 不同，必须用单独的 run ID）
+PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new_pilot --limit 2
+
+# 全量
+PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_gold_new
 ```
 
 - **输出**：标准结果写到 `results/<pairwise|rubric>/<run_id>/`，进 Git；调用日志写到 `artifacts/<pairwise|rubric>/<run_id>/calls.jsonl`，只在本地。pairwise 的结果目录有 `results.jsonl`、`decisions.jsonl`、`metrics.json`、`manifest.json`；rubric 的有 `results.jsonl`、`metrics.json`、`manifest.json`。
@@ -263,6 +270,7 @@ P(A 胜 B) = 1 / (1 + e^−(s_A − s_B))
 用冻结的 pairwise 评委判这 16,000 对（32,000 次调用，全部成功），不带人工标签：
 
 ```bash
+# 当时实际用的命令；重跑要换新的 --run-id
 PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --pairs data/eval/test/bt_pairs_test_sft_opd_v1.jsonl --no-human-annotations --run-id deepseek41_test_sft_opd_v1 --workers 32
 ```
 
@@ -273,7 +281,13 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --pairs data/eval/t
 用冻结的 rubric 评委判 10 个系统的全部 10,000 条广告，在同一次运行中完成（`deepseek41_rubric_v1_test`，10,000 次调用全部一次成功）：
 
 ```bash
-PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 份生成文件> --products data/eval/test/product_items.jsonl --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --run-id deepseek41_rubric_v1_test --workers 32
+# 当时实际用的命令；重跑要换新的 --run-id
+R=results/training/test_references_v1/generations/test
+S=results/training/sft_formal_v1/generations/test
+O=results/training/opd_formal_v1/generations/test
+PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py \
+  --candidates $R/student_untrained.jsonl $S/scale_{1k,2k,4k,8k}.jsonl $O/scale_{1k,2k,4k,8k}.jsonl $R/teacher_qwen397b.jsonl \
+  --products data/eval/test/product_items.jsonl --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --run-id deepseek41_rubric_v1_test --workers 32
 ```
 
 `metrics.json` 给出每个系统的冲突率，以及同一批商品上两两系统的冲突率差。每个系统每件商品只有一个 0/1 结果，所以按商品 bootstrap 的区间可以**精确算出**，不用抽样（`bootstrap.method = "exact"`）。比较两个系统时，看配对差的区间是否跨过 0，比分别看两个系统各自的区间更准确。某个系统一条冲突都没有时，它的区间会退化成 [0, 0]，这不说明结果没有不确定性。
@@ -289,10 +303,10 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py --candidates <10 份�
 
 | 步骤 | 命令 | 是否调用 API |
 |---|---|---|
-| 重建 pair 和 rubric 样本 | `build_candidate_pairs.py --input data/eval/gold/results_*.jsonl --products data/eval/gold/product_items.jsonl --output <新路径>`、`build_rubric_sample.py --output <新路径>`，再与冻结文件比较 | 否 |
+| 重建 pair 和 rubric 样本 | `build_candidate_pairs.py --input data/eval/gold/results_*.jsonl --products data/eval/gold/product_items.jsonl --output <新路径>`、`build_rubric_sample.py --output <新路径>`，再与冻结文件比较。抽样脚本不加 `--output` 时会直接覆盖冻结样本 | 否 |
 | 核对 gold 数据、人工标签和校准统计 | `validate_gold_data.py` | 否 |
-| 重算 rubric 校准统计 | `compare_rubric.py` | 否 |
-| 生成 test 配对 | `build_bt_pairs.py --design configs/eval/bt/test_sft_opd_v1.toml --check` 查看计划，去掉 `--check` 写出 | 否 |
+| 重算 rubric 校准统计 | `compare_rubric.py --output-dir /tmp/rubric_comparison_check`；不加 `--output-dir` 会覆盖正式结果 | 否 |
+| 生成 test 配对 | `build_bt_pairs.py --design configs/eval/bt/test_sft_opd_v1.toml --check` 查看计划；去掉 `--check` 并加 `--output /tmp/bt_pairs_check.jsonl` 写出（默认路径已有冻结文件，脚本拒绝覆盖） | 否 |
 | 重算 BT 分数 | `summarize_bt.py --design … --results results/pairwise/deepseek41_test_sft_opd_v1/results.jsonl --output-dir /tmp/bt_check` | 否 |
 | 重算 test 冲突率 | `summarize_rubric.py --run-dir results/rubric/deepseek41_rubric_v1_test --generator-names … --output /tmp/rubric_check.json` | 否 |
 | 重新调用评委 | `evaluate_pairwise.py`、`evaluate_rubric.py`，用新的 run ID | 是，结果不保证相同 |
