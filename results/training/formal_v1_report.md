@@ -91,7 +91,7 @@ The 3 missing OPD bf16 copies do not affect the results: generation used the cop
 | Item | Usage |
 |---|---|
 | Colab | 90.5 CU in this round (244.0 → 153.6), including smoke tests, idle time waiting for Drive, and the two formal training runs |
-| Tinker | OPD formal training: 2,000 requests, 32,000 sequences, 26.12 million tokens; about 26.8 million tokens including smoke tests, about $16 at the measured unit price |
+| Tinker | OPD formal training: 2,000 requests, 32,000 sequences, 26.12 million tokens; about 26.8 million tokens including smoke tests, about $17 (Tinker console estimate: $16.54 for the training session, $0.46 for the smoke tests) |
 | Alibaba Cloud Model Studio (Bailian) | 397B teacher test generation: 0.74 million input tokens, 0.039 million output tokens, about ¥1.2 |
 | DeepSeek | Not used in this round |
 

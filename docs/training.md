@@ -162,9 +162,9 @@ From 2026-11-16 to 11-18, tests were run on a Mac (MPS) with 32 training prompts
 |---|---|---|---|
 | OPD learning-rate selection | 20.8 CU (plus 5.2 CU spent on two reclaimed sessions) | About 21.5 million tokens, about $15.5 in total at the measured price; about 3.26 million tokens and about $2.4 per run | DeepSeek 2,792 calls, about $0.41 |
 | SFT learning-rate selection | 1.44 CU (L4: setup, small tests, 3 runs) | — | DeepSeek 1,200 calls, about $0.19 |
-| Formal training | 90.5 CU (smoke tests, idling while waiting for Drive, the two training runs) | 26.12 million tokens, about 26.8 million including smoke tests, about $16 | Bailian 397B test generation about ¥1.2 |
+| Formal training | 90.5 CU (smoke tests, idling while waiting for Drive, the two training runs) | 26.12 million tokens, about 26.8 million including smoke tests, about $17 (Tinker console: $16.54 for the training session, $0.46 for the smoke tests) | Bailian 397B test generation about ¥1.2 |
 
-Reference prices: Tinker prefill list price $1.65 per million tokens, about $0.72 per million in practice during the smoke tests (possibly from prefix caching); at $0.72 per million, the 26.8 million formal-training tokens would cost about $19, so the $16 above should be checked against the Tinker bill; Bailian input ¥1.2 per million, output ¥7.2 per million; Colab L4 1.94 CU/hour, A100 40GB 6.73 CU/hour.
+Reference prices: Tinker prefill list price $1.65 per million tokens, about $0.72 per million in practice during the smoke tests (possibly from prefix caching); Bailian input ¥1.2 per million, output ¥7.2 per million; Colab L4 1.94 CU/hour, A100 40GB 6.73 CU/hour.
 
 ## 11. Scripts
 
