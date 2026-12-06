@@ -1,6 +1,6 @@
 # OPD learning-rate and beta selection (dev, 2026-11-23)
 
-Experiment `opd_lr_sweep_v1`: the OPD learning-rate selection of the experiment plan ([docs/training.md](../../../docs/training.md) §5). The selection rules were fixed before any judge result was seen. Their original text is in `evaluation.rules` of [manifest.json](manifest.json).
+Experiment `opd_lr_sweep_v1`: the OPD learning-rate selection. The selection rules were fixed before any judge result was seen. Their text as fixed at the time is in `evaluation.rules` of [manifest.json](manifest.json); a summary is in [docs/training.md](../../../docs/training.md) §5.
 
 ## Conclusion
 

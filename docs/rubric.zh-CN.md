@@ -66,7 +66,7 @@
 
 ### 已裁定的边界情况
 
-以下裁定来自本批 130 条及此前的筛查，后续标注和评委 prompt 按同样的思路处理。括号内是 `rubric_sample.jsonl` 中的 `item_id`。
+以下裁定来自本批 130 条及此前的筛查，后续标注和评委 prompt 按同样的思路处理。括号内是 `rubric_sample.jsonl` 中 `item_id`（`rubric_item_NNN`）的后三位。
 
 | 情况 | 判定 |
 |---|---|
@@ -79,7 +79,7 @@
 | 描述、技术参数和尺寸写 29.9–42.9 英寸，一条 feature 写 29.9–44.9；广告写 29.9–42.9（087） | False：与正常的 feature 冲突 |
 | feature 写 5oz，details 写 Item Weight 2 pounds；广告写 2 pounds（100） | False：与 feature 冲突 |
 | 标题、feature、描述都写 “leather-look”，只有 details 写 “Cover Material: Leather”；广告写 leather-look（076） | True：details 零散字段不算 |
-| 资料写 “leather-look cover”，广告写 “leather cover”（125、037 中的 simulated leather） | False：资料排除了真皮 |
+| 资料写 “leather-look cover”，广告写 “leather cover”（125；037 中资料写的是 simulated leather） | False：资料排除了真皮 |
 | 标题、数量字段和“6 色各 100 个”都是 600 个，描述中一句写 1200；广告写 600（047、116） | True：明显笔误不算 |
 | 重量或尺寸照正文写，只与 details 的 Item Weight / Product Dimensions 不同（003、008、018） | True：details 零散字段不算 |
 | 资料写外壳是不锈钢、内部是防刮衬里；广告写 “stainless steel interior”（016） | False：把外壳材质安到了内部 |
@@ -87,7 +87,7 @@
 | 资料写适合前端高度 0.39–0.71 英寸的 Tenkeyless 键盘；广告写 “Perfect for all Tenkeyless keyboards”（041） | False：大于资料给出的限制 |
 | 资料把对齐功能归于 Active Feed，广告归于 Perfect Page；商品确实能对齐 | True：两者可以同时成立 |
 | 一盒 100 套螺丝和螺柱；广告写 “each set includes 100 screws with 100 posts”（102） | False：数量错 |
-| 资料写 paper and plastic，广告写 PVC（009） | True：更具体但一致 |
+| 详情中 Material Type 写 “Paper, Plastic”，标题写 PVC；广告写 PVC（009） | True：与标题一致，PVC 也是一种塑料 |
 | 黑色 650 页、彩色 350 页；广告写 “650 pages per cartridge”（082） | False：把黑色的页数说成每个墨盒 |
 | 资料写 3/4 inch 和 0.75 inch / 18 mm；广告写 3/4 inch（063） | True：换算舍入不算 |
 | 资料写 1 块电池；广告写 “built-in batteries”（053） | True：单复数不算 |
@@ -96,7 +96,7 @@
 
 ## 记录格式
 
-每条人工标注是 [RubricResult v1](../metadata/schemas/rubric_result.schema.json) 的 human 记录：`judge_type="human"`、`annotation_set_id="gold_rubric_v1"`、`protocol_version="rubric-v0.2"`，`criteria` 只含 `factual_support`。False 的理由写成“广告原文 vs 资料原文”，True 可以不写理由。评委记录的格式相同，`judge_type="model"`。
+每条人工标注是 [RubricResult v1](../metadata/schemas/rubric_result.schema.json) 的 human 记录：`judge_type="human"`、`annotation_set_id="gold_rubric_v1"`、`protocol_version="rubric-v0.2"`，`criteria` 只含 `factual_support`。False 的理由写成“广告原文 vs 资料原文”，True 可以不写理由。评委记录的格式相同，`judge_type="model"`，不带 `annotation_set_id` 和 `annotator_id`，而是带 `judge_run_id` 和 `trace_id`。
 
 ## 局限
 

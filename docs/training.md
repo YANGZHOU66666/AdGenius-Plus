@@ -69,13 +69,13 @@ The data is passed over once and the learning rate is constant after warmup. The
 Both methods use the same rules, fixed in advance, and the same judge as the test evaluation (DeepSeek, pairwise-v0.2):
 
 1. Each candidate learning rate is trained once on the first 1k products of the training set, with a single seed.
-2. Candidates whose loss diverges or becomes NaN during training are excluded.
+2. Candidates whose loss diverges or becomes NaN during training are excluded (only the SFT scripts implement this check; no OPD candidate diverged).
 3. The remaining candidates are compared pairwise. Each pair is judged on 200 dev products, once in AB order and once in BA order.
 4. Each candidate's score is its mean win rate over its two comparisons, and the highest score is selected. If its win-rate interval against the runner-up (product-level bootstrap) contains 50%, it counts as a tie and the smaller learning rate is taken.
 5. For OPD, a learning rate is selected within each beta by the previous step, and the two beta winners are then compared head to head; if the interval of that win rate contains 50%, `beta=1` is chosen (simpler and cheaper, with no need to retrieve the teacher's top token).
 6. After selection, training restarts from scratch up to 8k; all scales use this learning rate.
 
-The SFT loss and the OPD reverse KL on dev are only monitored and do not affect selection.
+The training loss is only monitored and does not affect selection. No loss or KL was computed on dev; the teacher's dev ads are kept only as a reference.
 
 | | Candidates | Result |
 |---|---|---|
@@ -83,6 +83,8 @@ The SFT loss and the OPD reverse KL on dev are only monitored and do not affect 
 | SFT (2026-11-24) | 5e-6, 1e-5, 2e-5 | 5e-6. 1e-5 has the highest mean win rate (0.52), but its interval against the runner-up 5e-6 contains 50%, so the rule takes the smaller one; the intervals of all three comparisons contain 50% |
 
 The OPD learning-rate candidates are an order of magnitude smaller than the SFT ones, based on the smoke tests (Section 8). None of the 1k checkpoints from learning-rate selection were kept; formal training starts from scratch.
+
+**Both chosen learning rates are at the edge of their grids**: 2e-6 is the largest OPD value tried and 5e-6 the smallest SFT value (the SFT `selection.json` records `at_grid_edge: true`). A better learning rate for either method may lie outside the grid, so the SFT–OPD comparison is conditional on these grids ([Results](results.md) Section 6).
 
 ## 6. Formal training
 
@@ -146,7 +148,7 @@ From 2026-11-16 to 11-18, tests were run on a Mac (MPS) with 32 training prompts
 **Colab and Drive**
 
 - **Idle reclaim**: Colab only checks whether a notebook cell is running. With training moved to a background process, the session was reclaimed after about 22 minutes. Now the cell keeps running until training ends, and a watchdog on the Mac checks every 10 minutes: it pulls back finished runs, reruns only the missing ones when the session is lost, and restarts the cell when the kernel is unexpectedly idle. If Colab cannot be reached (for example, the Mac is offline), it only skips that round. It requests a new session only when the session listing explicitly shows that the session no longer exists.
-- **The VM disk is not kept**: outputs and logs are pulled back as soon as each run ends; formal training saves the full state (about 9 GB) to Drive every 25 steps. Before stopping the VM, confirm that all logs to keep are local (vLLM's `dev.log` from SFT learning-rate selection was lost this way).
+- **The VM disk is not kept**: outputs and logs are pulled back as soon as each run ends; formal training saves the full state (about 9 GB) to Drive every 25 steps. Before stopping the VM, confirm that all logs to keep are local (the vLLM `dev.log` of the `sft_lr5e-06` run in SFT learning-rate selection was lost this way).
 - **Drive rate limits**: the shared default client ID of rclone often hits `RATE_LIMIT_EXCEEDED`. All uploads run in the background. Training never waits for Drive; only the wrap-up does, with a time limit. OPD's 1k/2k/4k bf16 copies were never fully uploaded; they can be re-exported from the fp32 checkpoints. Next time, request a dedicated client ID.
 - **Resume can fail silently**: weight names in the checkpoint are `model.language_model.*`, which the Trainer does not match on resume, so it uses untrained weights without an error. This was found only by comparing the loss of "interrupted then resumed" with "uninterrupted" (a difference of 0.03–0.045). Resume now loads the weights with `from_pretrained` and lets the Trainer restore the optimizer and step count; after that the difference is at most 0.001. Always verify resume with a loss comparison.
 - **Smoke tests must cover resume and Drive**: 4 training steps, a simulated crash after step 3, deletion of the local checkpoint, a forced download from Drive to resume, then export and generation. Both problems above were found this way.
@@ -162,7 +164,7 @@ From 2026-11-16 to 11-18, tests were run on a Mac (MPS) with 32 training prompts
 | SFT learning-rate selection | 1.44 CU (L4: setup, small tests, 3 runs) | — | DeepSeek 1,200 calls, about $0.19 |
 | Formal training | 90.5 CU (smoke tests, idling while waiting for Drive, the two training runs) | 26.12 million tokens, about 26.8 million including smoke tests, about $16 | Bailian 397B test generation about ¥1.2 |
 
-Reference prices: Tinker prefill list price $1.65 per million tokens, about $0.72 per million in practice during the smoke tests (possibly from prefix caching); Bailian input ¥1.2 per million, output ¥7.2 per million; Colab L4 1.94 CU/hour, A100 40GB 6.73 CU/hour.
+Reference prices: Tinker prefill list price $1.65 per million tokens, about $0.72 per million in practice during the smoke tests (possibly from prefix caching); at $0.72 per million, the 26.8 million formal-training tokens would cost about $19, so the $16 above should be checked against the Tinker bill; Bailian input ¥1.2 per million, output ¥7.2 per million; Colab L4 1.94 CU/hour, A100 40GB 6.73 CU/hour.
 
 ## 11. Scripts
 
@@ -194,7 +196,7 @@ scripts/
 |---|---|---|
 | `watchdog.py` | Mac, background | Requests a GPU and uploads code; every 10 minutes pulls back finished runs, reruns only the missing ones when the session is reclaimed, and stops the VM when all are done |
 | `sweep_cell.py` | VM, notebook cell | Keeps running until all runs finish, so the kernel is not reclaimed |
-| `vm_runner.py` | VM | Trains each learning rate in turn and generates dev outputs (the OPD version also starts the Tinker proxy); runs with non-finite loss are marked as diverged |
+| `vm_runner.py` | VM | Trains each learning rate in turn and generates dev outputs (the OPD version also starts the Tinker proxy); the SFT version marks runs with non-finite loss as diverged |
 | `prepare_eval.py` | Local | Assigns stable `candidate_id`s to dev outputs, builds CandidatePairs, and handles products with identical or empty texts directly by the rules |
 | `run_judge.sh` | Local | Calls `scripts/evaluate_pairwise.py` for one comparison (DeepSeek, pairwise-v0.2) |
 | `select_from_pairwise.py` / `select_sft.py` | Local | Scores and selects by the rules in Section 5 |
@@ -224,7 +226,7 @@ python3 scripts/sft/build_sft_data.py                                # SFT examp
 ```
 
 ```bash
-<trl-python> scripts/sft/check_sft_local.py                          # local check; needs trl 1.18 + transformers 5.23, a CPU is enough
+PYTHONPATH=scripts/formal <trl-python> scripts/sft/check_sft_local.py   # local check; needs trl 1.18 + transformers 5.23, a CPU is enough
 ```
 
 Learning-rate selection (OPD and SFT):
@@ -241,7 +243,11 @@ python3 scripts/opd/lr_sweep/prepare_eval.py --work-dir $W \
   beta1_lr5e-07__vs__beta1_lr1e-06 beta1_lr5e-07__vs__beta1_lr2e-06 beta1_lr1e-06__vs__beta1_lr2e-06 \
   beta0.5_lr5e-07__vs__beta0.5_lr1e-06 beta0.5_lr5e-07__vs__beta0.5_lr2e-06 beta0.5_lr1e-06__vs__beta0.5_lr2e-06
 scripts/opd/lr_sweep/run_judge.sh $W beta1_lr5e-07__vs__beta1_lr1e-06 opd_sweep_dev_b1_lr5e7_vs_lr1e6
-# The other 5 matchups work the same way, with run IDs opd_sweep_dev_b{1,05}_lr{5e7,1e6}_vs_lr{1e6,2e6} (smaller learning rate first)
+scripts/opd/lr_sweep/run_judge.sh $W beta1_lr5e-07__vs__beta1_lr2e-06 opd_sweep_dev_b1_lr5e7_vs_lr2e6
+scripts/opd/lr_sweep/run_judge.sh $W beta1_lr1e-06__vs__beta1_lr2e-06 opd_sweep_dev_b1_lr1e6_vs_lr2e6
+scripts/opd/lr_sweep/run_judge.sh $W beta0.5_lr5e-07__vs__beta0.5_lr1e-06 opd_sweep_dev_b05_lr5e7_vs_lr1e6
+scripts/opd/lr_sweep/run_judge.sh $W beta0.5_lr5e-07__vs__beta0.5_lr2e-06 opd_sweep_dev_b05_lr5e7_vs_lr2e6
+scripts/opd/lr_sweep/run_judge.sh $W beta0.5_lr1e-06__vs__beta0.5_lr2e-06 opd_sweep_dev_b05_lr1e6_vs_lr2e6
 python3 scripts/opd/lr_sweep/select_from_pairwise.py --work-dir $W
 # The selection script prints final.pending (the final matchup) and final.judge_run_id; judge the final, then run it again
 python3 scripts/opd/lr_sweep/prepare_eval.py --work-dir $W <final.pending>
@@ -255,10 +261,10 @@ python3 scripts/sft/lr_sweep/prepare_eval_sft.py --work-dir $W \
 scripts/sft/lr_sweep/run_judge.sh $W sft_lr5e-06__vs__sft_lr1e-05 sft_sweep_dev_lr5e6_vs_lr1e5
 scripts/sft/lr_sweep/run_judge.sh $W sft_lr5e-06__vs__sft_lr2e-05 sft_sweep_dev_lr5e6_vs_lr2e5
 scripts/sft/lr_sweep/run_judge.sh $W sft_lr1e-05__vs__sft_lr2e-05 sft_sweep_dev_lr1e5_vs_lr2e5
-python3 scripts/sft/lr_sweep/select_sft.py --work-dir $W
+python3 scripts/sft/lr_sweep/select_sft.py --work-dir $W --base-dev artifacts/train/opd_lr_sweep_rerun/results/base_dev.jsonl
 ```
 
-By default, `select_sft.py` reads the untrained student's dev outputs (used for the guardrail metrics) from `artifacts/train/opd_lr_sweep_v1/runs/base/dev.jsonl`; if that file is missing, pass it with `--base-dev`. Each matchup's judgments are written to `eval/pairwise/<run ID>/` in the work directory, and the selection scripts read them by fixed run IDs, so the run IDs cannot be chosen freely.
+`select_sft.py` needs the untrained student's dev outputs (used for the guardrail metrics). Its default path, `artifacts/train/opd_lr_sweep_v1/runs/base/dev.jsonl`, exists only on the original machine, so pass `--base-dev` with the `base_dev.jsonl` that the OPD rerun above writes. `results/training/opd_lr_sweep_v1/generations/base.jsonl` in the repository is in a different format and cannot be used here. Each matchup's judgments are written to `eval/pairwise/<run ID>/` in the work directory, and the selection scripts read them by fixed run IDs, so the run IDs cannot be chosen freely.
 
 Formal training:
 
@@ -274,6 +280,8 @@ nohup caffeinate -i python3 scripts/formal/watchdog_formal.py --method sft > /de
 nohup caffeinate -i python3 scripts/formal/watchdog_formal.py --method opd > /dev/null 2>&1 &
 ```
 
+**As written, these commands do not train again; they continue and overwrite the original run.** `watchdog_formal.py` hardcodes the run names (`sft_formal_v1`, `opd_formal_v1`) and the Drive folders (`--drive-root gdrive:adgenius_checkpoints/{sft,opd}_formal_v1`) in `METHODS`, and `run_formal.py` skips every phase whose output already exists locally or on Drive. Run as is, it would resume from the original checkpoints and write into the original `artifacts/train/<run>/`. For a real rerun, change `name` and `--drive-root` in `METHODS` (or move the old Drive folder away) and pass a new `--work-dir`. `smoke.py` writes to `gdrive:adgenius_checkpoints/_smoke/<method>` and, despite its docstring, does not delete it; delete that folder by hand after the check.
+
 The VM's status, logs and outputs are synced to `artifacts/train/<run>/` (not in Git). On Drive they are at `gdrive:adgenius_checkpoints/<run>/{full/step_NNNN, weights_bf16/scale_*, outputs, logs}`.
 
 Training sampling is random, so the model outputs of a rerun will not match the original experiment word for word. For the original results, the files in `results/training/` are authoritative.
@@ -282,25 +290,26 @@ Training sampling is random, so the model outputs of a rerun will not match the 
 
 The code actually used in each run is saved locally in `artifacts/train/<run>/code/` (not in Git), and the file hashes are recorded in each run's `manifest.json`. The repository versions change only paths, command-line arguments and orchestration that does not affect results. After these changes, the learning-rate selection data was reprocessed, and the resulting comparison pairs and `selection.json` are identical to those in `results/`.
 
-**Formal training**: the training code is byte-for-byte identical to what was run (the comment at the top of `opd_train.py` still names the old document `docs/sft_opd_experiment_plan.md`; it is left unchanged to keep the hash). The orchestration differs in two places. At run time, bf16 weight uploads were synchronous (several scales of both SFT and OPD were blocked for up to 1 hour because of this); here they run in the background, and `wait_uploads_cell.py` completes them at wrap-up. At run time, all files were in one directory; here they are read from across the repository (`source()` in `watchdog_formal.py`).
+**Formal training**: the training code is byte-for-byte identical to what was run (the comment at the top of `opd_train.py` still names the old document `docs/sft_opd_experiment_plan.md`; it is left unchanged to keep the hash). The orchestration differs in two places. At run time, bf16 weight uploads were synchronous (several scales of both SFT and OPD were blocked for up to 1 hour because of this); here they run in the background, and `wait_uploads_cell.py` completes them at wrap-up. The synchronous version of `run_formal.py` was not kept: the `run_formal.py` hash recorded under `ran_sha256` in the manifests (`ec6164…`) is that of the repository's background-upload version. At run time, all files were in one directory; here they are read from across the repository (`source()` in `watchdog_formal.py`).
 
 **Learning-rate selection**:
 
 | Script | Change |
 |---|---|
 | `opd_train.py` | Records code and data hashes before training starts |
-| `teacher_proxy.py` | `.env` path made relative to the repository; `tinker` and `transformers` imported lazily; includes the response-locating fix (Section 9) |
+| `teacher_proxy.py` | `.env` path made relative to the repository; `tinker` and `transformers` imported lazily (the response-locating fix in Section 9 was already in the version that ran) |
 | Both `watchdog` scripts | Work directory, prompt/data directories, session name, GPU and learning rates made arguments; upload files collected from several directories; checks skipped when Colab cannot be reached |
 | `prepare_eval.py`, `select_from_pairwise.py`, `select_sft.py`, `run_judge.sh` | Work directory (for `select_sft.py`, the path to the untrained student's dev outputs) made an argument; `run_judge.sh` locates the repository root from the script's own location |
 | `build_sft_data.py`, `check_sft_local.py` | Input and output paths made arguments |
 | `build_training_prompts.py` | New: the prompts were generated ad hoc at the time; this script rebuilds them to the original hashes |
 | Others (`completion_logits_trainer.py`, `check_completion_logits.py`, `dev_generate.py`, `vm_runner*.py`, `sweep_cell*.py`, `prepare_eval_sft.py`) | Unchanged |
 
-After formal training, `opd_train.py` and `sft_train.py` were updated to the versions used in formal training: a full checkpoint every 25 steps, length limit 4096, `from_pretrained` loading on resume, and uploads through `drive_sync.py`. In the 1k learning-rate selection runs these changes do not change the loss or the outputs (the first 1k examples and all dev prompts are shorter than 2048 tokens), but an extra checkpoint of about 9 GB is saved every 25 steps. To reproduce the learning-rate selection code byte for byte, use the versions in commit `7b9ccde` or the local `artifacts/train/{opd,sft}_lr_sweep_v1/code/`.
+After formal training, `opd_train.py` and `sft_train.py` were updated to the versions used in formal training: a full checkpoint every 25 steps, length limit 4096, `from_pretrained` loading on resume, and uploads through `drive_sync.py`. In the 1k learning-rate selection runs these changes do not change the loss or the outputs (the first 1k examples and all dev prompts are shorter than 2048 tokens), but SFT now saves an extra checkpoint of about 9 GB every 25 steps (the OPD selection version already saved one at the last step). Only the local `artifacts/train/{opd,sft}_lr_sweep_v1/code/` is byte-for-byte what ran; the versions in commit `7b9ccde` predate the formal-training update but are not identical to it.
 
 ## 14. Limitations
 
 - The conclusions apply only to this teacher, this judge and this task.
 - The data-scale curve shows the performance of checkpoints within a single training pass, not of each scale trained separately to convergence.
 - Each method was run with only 1 seed; training randomness was not evaluated.
+- Both chosen learning rates are at the edge of their grids (Section 5).
 - The planned human blind evaluation and the token-by-token analysis of representative samples with 397B were both not done in this round.

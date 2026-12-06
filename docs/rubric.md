@@ -66,7 +66,7 @@ Example product information: a stapler with a metal body that staples up to 20 s
 
 ### Resolved edge cases
 
-These rulings come from this batch of 130 ads and the earlier screening. Later labeling and the judge prompt follow the same reasoning. The numbers in parentheses are `item_id`s in `rubric_sample.jsonl`.
+These rulings come from this batch of 130 ads and the earlier screening. Later labeling and the judge prompt follow the same reasoning. The numbers in parentheses are the last three digits of the `item_id` (`rubric_item_NNN`) in `rubric_sample.jsonl`.
 
 | Case | Decision |
 |---|---|
@@ -79,7 +79,7 @@ These rulings come from this batch of 130 ads and the earlier screening. Later l
 | Description, technical specifications and dimensions say 29.9–42.9 inches, one feature says 29.9–44.9; ad says 29.9–42.9 (087) | False: conflicts with a regular feature |
 | Feature says 5oz, details say Item Weight 2 pounds; ad says 2 pounds (100) | False: conflicts with the feature |
 | Title, features and description all say “leather-look”, only details say “Cover Material: Leather”; ad says leather-look (076) | True: stray details field does not count |
-| Information says “leather-look cover”, ad says “leather cover” (125; simulated leather in 037) | False: the information excludes real leather |
+| Information says “leather-look cover”, ad says “leather cover” (125; in 037 the information says “simulated leather”) | False: the information excludes real leather |
 | Title, quantity field and “100 each of 6 colors” all give 600, one sentence in the description says 1200; ad says 600 (047, 116) | True: obvious typo does not count |
 | Weight or size taken from the main text, differing only from Item Weight / Product Dimensions in details (003, 008, 018) | True: stray details field does not count |
 | Information says the shell is stainless steel and the inside is a scratch-resistant lining; ad says “stainless steel interior” (016) | False: shell material assigned to the interior |
@@ -87,7 +87,7 @@ These rulings come from this batch of 130 ads and the earlier screening. Later l
 | Information says it fits Tenkeyless keyboards with a front height of 0.39–0.71 inches; ad says “Perfect for all Tenkeyless keyboards” (041) | False: wider than the limit given in the information |
 | Information attributes alignment to Active Feed, ad attributes it to Perfect Page; the product does align | True: both can be true |
 | A box of 100 sets of screws and posts; ad says “each set includes 100 screws with 100 posts” (102) | False: wrong quantity |
-| Information says paper and plastic, ad says PVC (009) | True: more specific but consistent |
+| Material Type in details says “Paper, Plastic”, the title says PVC; ad says PVC (009) | True: consistent with the title, and PVC is a plastic |
 | Black 650 pages, color 350 pages; ad says “650 pages per cartridge” (082) | False: black page yield stated as per cartridge |
 | Information says 3/4 inch and 0.75 inch / 18 mm; ad says 3/4 inch (063) | True: conversion rounding does not count |
 | Information says 1 battery; ad says “built-in batteries” (053) | True: singular versus plural does not count |
@@ -96,7 +96,7 @@ These rulings come from this batch of 130 ads and the earlier screening. Later l
 
 ## Record format
 
-Each human label is a human record of [RubricResult v1](../metadata/schemas/rubric_result.schema.json): `judge_type="human"`, `annotation_set_id="gold_rubric_v1"`, `protocol_version="rubric-v0.2"`, and `criteria` contains only `factual_support`. The rationale for False is written as "ad text vs information text"; True may have no rationale. Judge records have the same format with `judge_type="model"`.
+Each human label is a human record of [RubricResult v1](../metadata/schemas/rubric_result.schema.json): `judge_type="human"`, `annotation_set_id="gold_rubric_v1"`, `protocol_version="rubric-v0.2"`, and `criteria` contains only `factual_support`. The rationale for False is written as "ad text vs information text"; True may have no rationale. Judge records have the same format with `judge_type="model"`; instead of `annotation_set_id` and `annotator_id` they carry `judge_run_id` and `trace_id`.
 
 ## Limitations
 

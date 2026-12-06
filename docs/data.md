@@ -12,12 +12,12 @@ The product information comes from the Office Products metadata of Amazon Review
 
 | Set | Size | Use | Location |
 |---|---:|---|---|
-| gold | 100 | Human labels, rubric rules and judge calibration | `data/eval/gold/` |
+| gold | 100 | Human labels, rubric rules, judge calibration and the teacher pilot | `data/eval/gold/` |
 | test | 1,000 | Final evaluation only, run once | `data/eval/test/` |
 | train | 8,000 | Training; the first 1k/2k/4k/8k rows are four nested data scales | `data/train/v1/` |
-| dev | 200 | Learning-rate selection and training monitoring | `data/train/v1/` |
+| dev | 200 | Learning-rate selection | `data/train/v1/` |
 
-The four sets do not overlap. gold is used for human labeling, for setting the rubric rules and for choosing the judge. test is evaluated once at the end and takes no part in prompt tuning, judge selection or learning-rate selection. Neither gold nor test is used for student training or learning-rate selection.
+The four sets do not overlap. gold is used for human labeling, for setting the rubric rules, for choosing the judge, and for the teacher pilot that chose the teacher's settings ([Training](training.md) Section 2). test is evaluated once at the end and takes no part in prompt tuning, judge selection or learning-rate selection. Neither gold nor test is used for student training or learning-rate selection.
 
 ```mermaid
 flowchart LR
@@ -41,9 +41,9 @@ Entry point: [scripts/build_data_split.py](../scripts/build_data_split.py). Outp
 3. Sort the content groups deterministically with seed 20261028. Take 100 gold products first, then 1,000 test products; the rest go to the train pool (709,403 products).
 4. Write the gold and test membership indexes (`gold.jsonl`, `test.jsonl`, with the ASIN and the 1-based line number in the raw file) and the raw product objects of both sets (`data/processed/v1/`). The train pool index is about 208 MB and exists only locally, at `artifacts/cache/office_products/train_pool.jsonl`.
 
-This guarantees that exact duplicates in these fields never cross sets. It is **not** semantic deduplication, and it does not separate products of the same brand or product family. The raw data has no reliable product-family field.
+This guarantees that exact duplicates in these fields never cross sets. It is **not** semantic deduplication, and it does not separate products of the same brand or product family. The raw data has no reliable product-family field. The grouping fields are also not the same as the fields sent to the model (Section 4): two products that differ only in, say, price or rating fall into different groups but would show the model the same text. A check of the rendered text found no such duplicates across sets.
 
-The split script writes to fixed paths and has no overwrite protection. To check a rebuild, pass a new empty directory with `--repo-root` and compare the output with the frozen files.
+The split script writes to fixed paths and has no overwrite protection. To check a rebuild, pass a new empty directory with `--repo-root` and compare the output with the frozen files. The frozen split manifest has a `cache_provenance` block that was added by hand, so the rebuilt manifest will differ there.
 
 ## 4. Product format: ProductItem
 
@@ -57,7 +57,7 @@ Products in all sets are stored as ProductItem ([schema](../metadata/schemas/pro
 
 gold and test are numbered from 0 in the line order of `data/processed/v1/`. train and dev keep the IDs from the train-pool index (assigned in raw-file order), so neither file is numbered consecutively from 0 and dev has no prefix of its own; for example, the first line of dev is `train_product_196397`.
 
-**What is stored and what is sent to a model are different.** The product information seen by generation, human labeling and the rubric judge is rendered to text by one function, [`render_product_information`](../src/adgenius/shared/product.py): product name, categories, features, description and filtered details. Price, ratings, images and videos are not sent. Details keys for manufacturer, model number, part number, rank, date first available, discontinued status (these 6 keys) are not sent either.
+**What is stored and what is sent to a model are different.** The product information seen by generation, human labeling and the rubric judge is rendered to text by one function, [`render_product_information`](../src/adgenius/shared/product.py): product name, categories, features, description and filtered details. Price, ratings, images, videos, store, `main_category` and `bought_together` are not sent. Details keys for manufacturer, model number, part number, rank, date first available, discontinued status (these 6 keys) are not sent either.
 
 ## 5. Test set
 
@@ -65,7 +65,7 @@ Entry point: [scripts/build_test_products.py](../scripts/build_test_products.py)
 
 - The script checks that the input file hash and line order match the split manifest. It then checks the ProductItem format, unique IDs, unchanged values, and that no ASIN or content group is shared with gold, train or dev.
 - test is a fixed set and is **not filtered**. 182 of its products have neither features nor description. The training filter removes such products, so test and the training data differ in this respect.
-- The script refuses to overwrite existing output; `--force` rebuilds it, byte for byte identical.
+- The script refuses to overwrite existing output. `--force` rebuilds it in place: the product file comes out byte for byte identical, but the manifest records the current commit (`code.git_commit`) and so changes. To check a rebuild without touching the frozen files, copy `data/processed/v1/`, `data/splits/v1/`, `data/train/v1/` and `metadata/schemas/` into a new directory and pass it with `--root`.
 
 ## 6. Training and dev sets
 
@@ -76,20 +76,23 @@ Entry point: [scripts/build_train_split.py](../scripts/build_train_split.py). Ou
 3. The first 200 eligible products form dev and the next 8,000 form train. **The line order of train is the rank**: the first 1k, 2k, 4k and 8k rows are nested data scales, each containing the previous one.
 4. Write the two ProductItem files, `split_index.jsonl` (set, rank, content group and raw line number of each product) and the manifest, then check again: counts, hashes, no shared product, ASIN or content group between dev and train, no overlap with gold/test, and contiguous ranks.
 
-The script refuses to overwrite existing output; `--force` rebuilds it, byte for byte identical.
+The script refuses to overwrite existing output. `--force` rebuilds it in place: the data files come out byte for byte identical, but the manifest records the current commit (`code.git_commit`) and so changes. To check a rebuild, write to a new directory with `--output-dir`. If the train pool was rebuilt with `build_data_split.py --repo-root <new directory>`, point to it with `--train-pool <new directory>/artifacts/cache/office_products/train_pool.jsonl`.
 
 ## 7. Teacher ads
 
 Entry point: [scripts/generate_teacher_data.py](../scripts/generate_teacher_data.py). Outputs: `data/train/v1/teacher_qwen397b_{train,dev}.jsonl` and `teacher_qwen397b.manifest.json`.
 
 - The teacher is Qwen3.5-397B-A17B (`qwen397b` in `configs/models.toml`, Alibaba Cloud Model Studio), with thinking off, temperature 1.0, top_p 1.0, at most 512 output tokens and 1 ad per product. The system prompt is the same as the frozen gold generation prompt; its hash is checked at startup.
-- The 8,000 train ads are the SFT targets; the 200 dev ads are used for monitoring. OPD does not use these ads; it asks the teacher for scores online (see [Training](training.md)).
+- The 8,000 train ads are the SFT targets; the 200 dev ads are kept only as a reference (no loss was computed on them). OPD does not use these ads; it asks the teacher for scores online (see [Training](training.md)).
 - Every attempt is written locally to `artifacts/generation/train_v1/<set>/`, and a rerun after an interruption skips products that already succeeded. Only after all products in a set succeed is the set frozen to `data/train/v1/` in product order, with every record validated against the GenerationResult schema.
 
+**Do not run the full command as is.** By default it calls the paid 397B API and, when a set finishes, overwrites the frozen `data/train/v1/teacher_qwen397b_*` files and their manifest without asking. A smoke test with the mock model writes nothing under `data/`:
+
 ```bash
-PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --limit 5     # smoke test, not frozen
-PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --workers 8   # full run; rerun to resume
+PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --model mock --limit 5 --run-dir /tmp/teacher_smoke
 ```
+
+A new full run should write elsewhere. `--data-dir` is both where the products are read and where the ads are frozen, so first copy `train_products.jsonl` and `dev_products.jsonl` into a new directory, then run `generate_teacher_data.py --workers 8 --data-dir <new directory> --run-dir <another new directory>`; rerun the same command to resume.
 
 ## 8. How the IDs link
 
@@ -113,8 +116,8 @@ A typical trace back: judge result → `pair_id` → two `candidate_id`s → gen
 |---|---|---|
 | Raw data → split and train pool | Yes, deterministic | Raw file with matching hash, seed 20261028; write to a new directory |
 | Raw products → gold ProductItem | Not by script | There is no separate conversion script; the rules are in Section 4; use the frozen files |
-| Raw products → test ProductItem | Yes, byte for byte | `build_test_products.py --force` |
-| Train pool → train and dev | Yes, byte for byte | Local train-pool index and the raw gzip file; `build_train_split.py --force` |
+| Raw products → test ProductItem | Yes, byte for byte (the manifest's commit field changes) | `build_test_products.py --root <copy>` (Section 5) |
+| Train pool → train and dev | Yes, byte for byte (the manifest's commit field changes) | Local train-pool index and the raw gzip file; `build_train_split.py --output-dir <new directory>` |
 | Products → teacher ads | Not verbatim | External model, temperature 1.0; the frozen files are authoritative |
 
 Whether the evaluation data (ads, pairs, labels, judge results) can be rebuilt is covered in [Evaluation](evaluation.md), Section 10.

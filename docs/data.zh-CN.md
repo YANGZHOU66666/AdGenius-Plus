@@ -12,12 +12,12 @@
 
 | 集合 | 数量 | 用途 | 位置 |
 |---|---:|---|---|
-| gold | 100 | 人工标注、制定 rubric 规则和校准评委 | `data/eval/gold/` |
+| gold | 100 | 人工标注、制定 rubric 规则、校准评委和老师试点 | `data/eval/gold/` |
 | test | 1,000 | 只在最后评测一次 | `data/eval/test/` |
 | train | 8,000 | 训练；前 1k/2k/4k/8k 行是四个嵌套的数据规模 | `data/train/v1/` |
-| dev | 200 | 选学习率、监控训练 | `data/train/v1/` |
+| dev | 200 | 选学习率 | `data/train/v1/` |
 
-四个集合互不重叠。gold 用于人工标注、制定 rubric 规则和选择评委；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。gold 和 test 都不参与学生训练和学习率选择。
+四个集合互不重叠。gold 用于人工标注、制定 rubric 规则、选择评委，以及选定老师设置的老师试点（[训练](training.zh-CN.md)第 2 节）；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。gold 和 test 都不参与学生训练和学习率选择。
 
 ```mermaid
 flowchart LR
@@ -41,9 +41,9 @@ flowchart LR
 3. 用 seed 20261028 对内容组做确定性排序，先取足 100 件 gold，再取足 1,000 件 test，其余进入训练池（709,403 件）。
 4. 写出 gold 和 test 的归属索引（`gold.jsonl`、`test.jsonl`，记录 ASIN 和原始文件中从 1 开始的行号），以及两者的原始商品对象（`data/processed/v1/`）。训练池索引约 208 MB，只在本地 `artifacts/cache/office_products/train_pool.jsonl`。
 
-这样能保证字段完全相同的重复商品不会跨集合，但**不是**语义去重，也不隔离同一品牌或同一产品家族。原始资料里没有可靠的产品家族字段。
+这样能保证字段完全相同的重复商品不会跨集合，但**不是**语义去重，也不隔离同一品牌或同一产品家族。原始资料里没有可靠的产品家族字段。另外，分组用的字段和发给模型的字段（第 4 节）不一样：两件商品如果只有价格或评分等不同，会分在不同的组，但模型看到的文本相同。按渲染后的文本检查，没有发现这样的跨集合重复。
 
-划分脚本会写固定路径，没有覆盖保护。检查重建时，用 `--repo-root` 指定一个新的空目录，再与冻结文件比较。
+划分脚本会写固定路径，没有覆盖保护。检查重建时，用 `--repo-root` 指定一个新的空目录，再与冻结文件比较。冻结的划分 manifest 里有一段手工加的 `cache_provenance`，重建出的 manifest 在这里会不同。
 
 ## 4. 商品格式：ProductItem
 
@@ -57,7 +57,7 @@ flowchart LR
 
 gold 和 test 按 `data/processed/v1/` 中的行序从 0 编号。train 和 dev 沿用训练池索引里的 ID（按原始文件中的顺序分配），所以两个文件内都不从 0 连续编号，dev 也没有单独的前缀，例如 dev 第一行是 `train_product_196397`。
 
-**完整保存和发给模型是两回事。** 生成、人工标注和 rubric 评委看到的商品资料，都由同一个函数 [`render_product_information`](../src/adgenius/shared/product.py) 渲染成文本：商品名、类别、features、description 和筛选后的 details。不发价格、评分、图片、视频；details 中的厂家、型号、零件号、排名、上架日期和停产状态这 6 个键也不发。
+**完整保存和发给模型是两回事。** 生成、人工标注和 rubric 评委看到的商品资料，都由同一个函数 [`render_product_information`](../src/adgenius/shared/product.py) 渲染成文本：商品名、类别、features、description 和筛选后的 details。不发价格、评分、图片、视频、店铺、`main_category` 和 `bought_together`；details 中的厂家、型号、零件号、排名、上架日期和停产状态这 6 个键也不发。
 
 ## 5. test 集
 
@@ -65,7 +65,7 @@ gold 和 test 按 `data/processed/v1/` 中的行序从 0 编号。train 和 dev 
 
 - 脚本核对输入文件哈希和行序与划分 manifest 一致，再检查 ProductItem 格式、ID 唯一、取值未被改动，以及与 gold、train、dev 没有共同的 ASIN 或内容组。
 - test 是固定集合，**不做任何过滤**。其中 182 件既没有卖点也没有描述，训练集的过滤会去掉这类商品，所以 test 与训练数据之间有这一点分布差异。
-- 已存在时拒绝覆盖；`--force` 重建，结果逐字节相同。
+- 已存在时拒绝覆盖。`--force` 会在原位置重建：商品文件逐字节相同，但 manifest 记录的是当前提交（`code.git_commit`），所以会变。要在不动冻结文件的情况下核对重建，把 `data/processed/v1/`、`data/splits/v1/`、`data/train/v1/` 和 `metadata/schemas/` 复制到一个新目录，再用 `--root` 指向它。
 
 ## 6. 训练集和 dev 集
 
@@ -76,20 +76,23 @@ gold 和 test 按 `data/processed/v1/` 中的行序从 0 编号。train 和 dev 
 3. 前 200 件合格商品作为 dev，之后 8,000 件作为 train。**train 的行序就是 rank**，前 1k、2k、4k、8k 行构成嵌套的数据规模，每一档都包含前一档。
 4. 写出两份 ProductItem、`split_index.jsonl`（每件商品的集合、rank、内容组和原始行号）和 manifest，并重新核对：数量、哈希、dev 与 train 之间没有重复的商品、ASIN 或内容组、与 gold/test 没有交集、rank 连续。
 
-已存在时拒绝覆盖；`--force` 重建，结果逐字节相同。
+已存在时拒绝覆盖。`--force` 会在原位置重建：数据文件逐字节相同，但 manifest 记录的是当前提交（`code.git_commit`），所以会变。核对重建时用 `--output-dir` 写到新目录。如果训练池是用 `build_data_split.py --repo-root <新目录>` 重建的，要用 `--train-pool <新目录>/artifacts/cache/office_products/train_pool.jsonl` 指向它。
 
 ## 7. 老师广告
 
 入口：[scripts/generate_teacher_data.py](../scripts/generate_teacher_data.py)，输出 `data/train/v1/teacher_qwen397b_{train,dev}.jsonl` 和 `teacher_qwen397b.manifest.json`。
 
 - 老师是 Qwen3.5-397B-A17B（`configs/models.toml` 中的 `qwen397b`，阿里云百炼），关闭思考，temperature 1.0，top_p 1.0，最多 512 输出 token，每件商品 1 条。系统提示与 gold 冻结的生成 prompt 相同，启动时校验哈希。
-- train 的 8,000 条是 SFT 的训练目标，dev 的 200 条用于监控。OPD 不用这些广告，而是实时请老师打分，见[训练](training.zh-CN.md)。
+- train 的 8,000 条是 SFT 的训练目标，dev 的 200 条只作参照（没有在上面算 loss）。OPD 不用这些广告，而是实时请老师打分，见[训练](training.zh-CN.md)。
 - 每次尝试写入本地 `artifacts/generation/train_v1/<集合>/`，中断后重跑会跳过已成功的商品。一个集合全部成功后，才按商品顺序冻结到 `data/train/v1/`，每条都按 GenerationResult schema 校验。
 
+**不要照原样跑全量命令。** 它默认调用付费的 397B API，每个集合跑完后会直接覆盖冻结的 `data/train/v1/teacher_qwen397b_*` 文件和 manifest，不会询问。用 mock 模型做冒烟测试，不会在 `data/` 下写任何东西：
+
 ```bash
-PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --limit 5     # 冒烟测试，不冻结
-PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --workers 8   # 全量，可重复运行续跑
+PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --model mock --limit 5 --run-dir /tmp/teacher_smoke
 ```
+
+新的全量运行应写到别处。`--data-dir` 既是读商品的位置，也是冻结广告的位置，所以先把 `train_products.jsonl` 和 `dev_products.jsonl` 复制到一个新目录，再运行 `generate_teacher_data.py --workers 8 --data-dir <新目录> --run-dir <另一个新目录>`；中断后用同一条命令续跑。
 
 ## 8. ID 怎么关联
 
@@ -113,8 +116,8 @@ PYTHONPATH=src .venv/bin/python scripts/generate_teacher_data.py --workers 8   #
 |---|---|---|
 | 原始资料 → 划分和训练池 | 能，确定性 | 需要哈希一致的原始文件、seed 20261028；在新目录输出 |
 | 原始商品 → gold ProductItem | 不能用脚本 | 没有独立的转换脚本；规则见第 4 节，直接使用冻结文件 |
-| 原始商品 → test ProductItem | 能，逐字节相同 | `build_test_products.py --force` |
-| 训练池 → train 和 dev | 能，逐字节相同 | 需要本地训练池索引和原始 gzip 文件；`build_train_split.py --force` |
+| 原始商品 → test ProductItem | 能，逐字节相同（manifest 的提交字段会变） | `build_test_products.py --root <副本目录>`（第 5 节） |
+| 训练池 → train 和 dev | 能，逐字节相同（manifest 的提交字段会变） | 需要本地训练池索引和原始 gzip 文件；`build_train_split.py --output-dir <新目录>` |
 | 商品 → 老师广告 | 不能逐字复现 | 外部模型、temperature 1.0；以冻结文件为准 |
 
 评测数据（广告、pair、标签、评委结果）能否重建见[评测](evaluation.zh-CN.md)第 10 节。

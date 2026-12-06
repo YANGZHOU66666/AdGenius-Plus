@@ -9,7 +9,7 @@
 广告评测分两个维度，分开测：
 
 - **广告质量**：两条广告哪条更好。用 pairwise 评委，评委**只看两条广告的文字**。
-- **事实准确**：广告有没有和商品资料矛盾。用 rubric 评委，评委看**商品资料加一条广告**。
+- **事实准确性**：广告有没有和商品资料冲突。用 rubric 评委，评委看**商品资料加一条广告**。
 
 pairwise 评委看不到商品资料，所以发现不了编造或说错的内容；一条写得更具体、更吸引人但说错了的广告，可能在 pairwise 中获胜。两个维度必须分开测、分开报告。
 
@@ -30,7 +30,7 @@ flowchart LR
   CAL --> RB
 ```
 
-gold 用于人工标注、制定 rubric 规则和校准评委；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。两者都不参与学生训练和学习率选择。两个商品集合的来源见[数据](data.zh-CN.md)。
+gold 用于人工标注、制定 rubric 规则、校准评委，以及选定老师设置的老师试点（[训练](training.zh-CN.md)第 2 节）；test 只在最后评测一次，不参与 prompt 调整、评委选择或学习率选择。两者都不参与学生训练和学习率选择。两个商品集合的来源见[数据](data.zh-CN.md)。
 
 ## 2. gold 校准集
 
@@ -47,7 +47,7 @@ gold 是 100 件商品，文件在 `data/eval/gold/`，商品是 `product_items.
 
 4 个模型用同一个系统提示（英文短广告，一到两句，最好少于 25 词、最多 35 词，只用资料里有依据的信息），temperature 0.2。商品资料由 `render_product_information` 渲染成文本：商品名、类别、features、description 和筛选后的 details，不发价格、评分和图片。生成失败的条目用 [retry_failed_candidates.py](../scripts/retry_failed_candidates.py) 按原设置补跑，最终 400 条全部成功。结果在 `results_<别名>.jsonl`，prompt、模型和参数记在 `manifest.json`。
 
-现有 400 条不需要再调用 API。要另做一批生成，指定新的输出目录：`generate_candidates.py --input data/eval/gold/product_items.jsonl --output-dir artifacts/generation/<新运行>`；补跑这批的失败条目用 `retry_failed_candidates.py --source-dir artifacts/generation/<新运行>`。两个脚本都拒绝覆盖已有文件，新运行也不会替换 `data/eval/gold/` 里的冻结数据。
+现有 400 条不需要再调用 API。要另做一批生成，指定新的输出目录：`generate_candidates.py --input data/eval/gold/product_items.jsonl --output-dir artifacts/generation/<新运行>`；补跑这批的失败条目用 `retry_failed_candidates.py --source-dir artifacts/generation/<新运行>`。`generate_candidates.py` 拒绝覆盖已有文件；`retry_failed_candidates.py` 在原运行目录里直接修复，第一次修复前把原文件复制到同级目录 `<目录名>_original/`。两条命令都不会动 `data/eval/gold/` 里的冻结数据。
 
 **100 个 pair**（[build_candidate_pairs.py](../scripts/build_candidate_pairs.py)）。每件商品抽 1 对：用 seed 42 为每个商品单独建随机数生成器，从 4 个模型中均匀抽 2 个。六种模型组合的数量是随机的，没有强行配平，见 `candidate_pairs.manifest.json`。
 
@@ -68,7 +68,7 @@ PYTHONPATH=src .venv/bin/python tools/pairwise_annotation.py
 ![pairwise 标注台](images/pairwise-workbench.png)
 
 - 页面显示商品资料和两条广告，隐藏模型名称；每次进入一对时随机决定左右，保存时按候选 ID 记录赢家，所以左右位置不影响结果。
-- 必须二选一，没有平局。判断时考虑事实是否有依据、信息是否具体有用、表达是否清楚自然简洁；写得多不等于写得好。理由可选。
+- 必须二选一，没有平局。判断时考虑事实是否有依据、信息是否具体有用、表达是否清楚自然简洁；写得多不等于写得好。理由可选；已输入但还没保存的理由作为草稿存在同目录的 `pairwise_drafts_<annotator>.json`（这个文件不被 Git 忽略）。
 - 标签在 `pairwise_annotations_zhou.jsonl`（PairwiseResult 的人工记录，`annotation_set_id = gold_pairwise_v2`，`protocol_version = pairwise-v0.1`）。
 - 标完 100 对后，用模型辅助复核了一遍，其中 **15 条经标注者确认后修改**。原始标签和复核记录只在本地保存。
 - 人工能看到商品资料，pairwise 评委看不到，两者的输入条件不完全相同。
@@ -93,9 +93,9 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 - **pairwise 标签经过复核**：15 条修改是看过模型意见后做的。
 - **rubric 规则和标签来自同一批数据**：v0.2 的边界裁定是在这 130 条上定下来的，见 [Rubric](rubric.zh-CN.md) 的"局限"。
 
-两个标注台都用文件锁、修订号比对和原子写入防止多个页面同时写坏文件；换一个 `annotator_id` 会写到独立的文件。
+两个标注台都用文件锁、修订号比对和原子写入防止多个页面同时写坏文件；换一个 `annotator_id` 会写到独立的文件。标注台只监听 127.0.0.1，没有登录：`annotator_id` 只决定写哪个文件。
 
-**注意：默认打开的就是正式标签。** 在里面改动会改变 gold 数据的哈希，之后要更新对应的 manifest 并重跑比较统计（否则 `validate_gold_data.py` 会报错）。另一位标注者应使用自己的 ID，例如网址用 `?annotator_id=chengkai`，或启动时加 `--annotator chengkai`，标签写到独立的 `pairwise_annotations_chengkai.jsonl` 或 `rubric_annotations_chengkai.jsonl`。
+**注意：默认打开的就是正式标签。** 在里面改动会改变 gold 数据的哈希，之后要更新对应的 manifest 并重建比较统计（否则 `validate_gold_data.py` 会报错）。rubric 标签可以用 `compare_rubric.py` 重建统计；pairwise 标签没有重建脚本，gold manifest 和 `results/pairwise/comparison/` 里的 metrics、manifest 都要手工更新。另一位标注者应使用自己的 ID，例如网址用 `?annotator_id=chengkai`，或启动时加 `--annotator chengkai`，标签写到独立的 `pairwise_annotations_chengkai.jsonl` 或 `rubric_annotations_chengkai.jsonl`。
 
 ## 4. LLM 评委
 
@@ -110,7 +110,7 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
   | 状态 | 含义 |
   |---|---|
   | `stable` | 两次都成功，选了同一条 |
-  | `order_inconsistent` | 两次都成功，但选的不同。这是顺序效应，不是质量平局，也不会重试到一致 |
+  | `order_inconsistent` | 两次都成功，但选的不同。这反映顺序效应，常出现在质量接近的配对上；不会重试到一致。Bradley–Terry 记分时算作平局（0.5） |
   | `incomplete` | 至少一个顺序失败或缺失 |
 
 ### 4.2 rubric 评委
@@ -131,7 +131,7 @@ PYTHONPATH=src .venv/bin/python tools/rubric_annotation.py
 | Qwen Flash（`qwen3.7-flash`） | `pairwise_qwen.toml` | `rubric_qwen.toml` | 关闭 thinking，temperature 0，最多 1,024 |
 | Claude Haiku（`claude-haiku-5-5`） | `pairwise_claude.toml` | `rubric_claude.toml` | adaptive thinking，effort low，不设 temperature，最多 2,048 |
 
-Claude 用原生 JSON schema 输出，其他三家用 JSON mode 加本地校验。密钥放在 `.env`，见根目录 README。
+括号里是各家的模型 ID；`configs/models.toml` 里的别名分别是 `deepseek`、`gpt6_luna`、`qwen`、`claude`。Claude 用原生 JSON schema 输出，其他三家用 JSON mode 加本地校验。密钥放在 `.env`，见根目录 README。
 
 ### 4.4 运行、重试与续跑
 
@@ -148,14 +148,14 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 
 - **输出**：标准结果写到 `results/<pairwise|rubric>/<run_id>/`，进 Git；调用日志写到 `artifacts/<pairwise|rubric>/<run_id>/calls.jsonl`，只在本地。pairwise 的结果目录有 `results.jsonl`、`decisions.jsonl`、`metrics.json`、`manifest.json`；rubric 的有 `results.jsonl`、`metrics.json`、`manifest.json`。
 - **并发**：`--workers`，pairwise 默认 8，rubric 默认 6。并发数不影响结果，续跑时可以改。pairwise 在结果目录和日志目录上加了进程锁（`.run.lock`），同一 run ID 再开第二个进程会直接报错；rubric 没有进程锁，同一 run ID 不要同时开两个进程。
-- **重试**：pairwise 每个顺序最多 4 次（超时、408、429、5xx 会自动重试；JSON 无效、拒答、截断记为失败，重跑时再试）。rubric 每条最多 4 次，间隔 2、4、8 秒，网络错误和 JSON 解析失败都重试；仍失败的记为 `judge_failed`。
+- **重试**：pairwise 每个顺序最多 4 次（超时、408、429、5xx 会自动重试；JSON 无效、拒答、截断记为失败，重跑时再试）。rubric 每条最多 4 次，间隔 2、4、8 秒，网络错误和 JSON 解析失败都重试；仍失败的记为 `judge_failed`。这些是评委自己的尝试次数。rubric 的每次尝试内部，模型客户端还会对临时 HTTP 错误最多再重试 2 次（客户端默认值：超时 60 秒，`max_retries` 2）；pairwise 关掉了客户端重试（`max_retries = 0`），超时 90 秒。
 - **续跑**：每次尝试立即追加到调用日志并落盘，日志是续跑的依据。用同一个 run ID 重跑，已成功的保留，只补失败或缺失的。结果文件在运行中最多每 15 秒刷新一次，结束或中断时按输入顺序完整写出。
 - **何时换 run ID**：manifest 记录了输入、prompt、配置、代码和 schema 的哈希。其中任何一项变了，续跑会被拒绝，必须换新的 run ID。不要为了续跑改旧的 manifest。
-- **随机性**：即使 temperature 为 0，同一对重判时约有 5% 的结论会变。重新调用评委不保证得到相同的判断，冻结的结果文件才是实验记录。
+- **随机性**：即使 temperature 为 0，同一对重判时约有 5% 的结论会变（仓库外的一次并发测试）。重新调用评委不保证得到相同的判断，冻结的结果文件才是实验记录。
 
 ## 5. 评委校准与选择
 
-四个评委在 gold 上各跑一遍，与人工标签比较。两项都选 **DeepSeek**（`deepseek-flash`，即 DeepSeek-V4.1-Flash）作为默认评委。
+四个评委在 gold 上各跑一遍，与人工标签比较。这些校准运行没有各自的 `metrics.json`，统计在 `results/pairwise/comparison/` 和 `results/rubric/comparison/`。两项都选 **DeepSeek**（`deepseek-flash`，即 DeepSeek-V4.1-Flash）作为默认评委。
 
 ### 5.1 pairwise
 
@@ -168,7 +168,7 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 
 - 一致率先在每件商品内平均 AB、BA 两个顺序，再在 100 件商品间平均。
 - DeepSeek 与人工最一致，顺序效应低，没有失败，最快；它和学生、老师不属于同一个模型家族。
-- DeepSeek 与 GPT 的差距不显著：两者一致率之差的 95% 区间是 −2.0 到 +9.0 个百分点（按商品配对 bootstrap，10,000 次）。
+- DeepSeek 只对 Claude 的领先是显著的。一致率之差的 95% 区间（按商品配对 bootstrap，10,000 次）：对 GPT 是 −2.0 到 +9.0 个百分点，对 Qwen 是 −0.5 到 +9.5，对 Claude 是 +2.5 到 +17.5。所以选 DeepSeek 而不选 Qwen，主要依据是顺序一致率（87% 对 72%）和两个顺序一致且与人工相同的对数（77 对 65）。
 - DeepSeek 选先看到那条的比例为 44.5%。
 
 完整数字见 [results/pairwise/comparison/report.md](../results/pairwise/comparison/report.md)。
@@ -187,10 +187,10 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 区间为逐条 bootstrap，10,000 次，seed 20261124。统计由 [compare_rubric.py](../scripts/compare_rubric.py) 写入 `results/rubric/comparison/`。
 
 - DeepSeek 一致率和 kappa 最高，**误报最少**。用评委比较生成模型时，误报会冤枉好广告，所以误报少比多抓几条更重要。
-- DeepSeek 的弱点是**漏判**：18 条人工冲突只抓到 12 条，所以它判出的冲突率偏低，适合比较系统之间的高低，不适合当作绝对冲突率。
+- DeepSeek 的弱点是**漏判**：18 条人工冲突只抓到 12 条（召回率 0.67，95% 区间 0.44–0.88），所以它判出的冲突率偏低，适合比较系统之间的高低，不适合当作绝对冲突率。
 - DeepSeek、GPT、Claude 的区间大幅重叠，130 条不足以说明三者有显著差异。Qwen 的 kappa 接近 0，判断接近随机，24 次失败都是 JSON 没写完，其中 23 次输出达到了 1,024 token 上限。
 - 在人工判为无冲突的 30 条其他模型广告上，DeepSeek 和 GPT 没有误报，Claude 误报 1 条，Qwen 误报 5 条。
-- Claude 有 2 条判了冲突却没有引用原文；按规则改为无冲突后，一致率 0.931、kappa 0.703，仍低于 DeepSeek。
+- Claude 有 2 条判了冲突却没有引用原文；按规则改为无冲突后，一致率 0.931、kappa 0.703，仍低于 DeepSeek。Qwen 也有 1 条这样的（063），改后一致率 0.754、kappa 0.056。
 
 三个较强评委都漏判或多数漏判的例子：
 
@@ -252,9 +252,9 @@ P(A 胜 B) = 1 / (1 + e^−(s_A − s_B))
 | 起点 | `base` 对 SFT 1k、OPD 1k、SFT 8k、OPD 8k | 4 | 训练带来多少提升 |
 | 参照 | 老师对 SFT 8k、老师对 OPD 8k | 2 | 离老师还有多远 |
 
-16 组、10 个系统，cycle rank 为 7，吻合检查有意义。老师只和 8k 比，因为学生对老师的胜率很低，和小规模比会碰到地板。早期方案里的 GLM 参照被去掉了：问题是哪种方法更好地传递了这个老师的能力，起点和老师已经定出了尺子的两端。
+16 组、10 个系统，cycle rank 为 7，吻合检查有意义。老师只和 8k 比，因为设计时预计学生对老师的胜率很低，和小规模比很可能碰到地板。早期方案里的 GLM 参照被去掉了：问题是哪种方法更好地传递了这个老师的能力，起点和老师已经定出了尺子的两端。
 
-**设计在任何 test 评委判断之前提交**（提交 `e1c2057`），之后没有修改。
+**设计在 test 上的任何评委调用之前提交**（提交 `e1c2057`），之后没有修改。
 
 ### 7.3 配对
 
@@ -292,12 +292,12 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py \
 
 `metrics.json` 给出每个系统的冲突率，以及同一批商品上两两系统的冲突率差。每个系统每件商品只有一个 0/1 结果，所以按商品 bootstrap 的区间可以**精确算出**，不用抽样（`bootstrap.method = "exact"`）。比较两个系统时，看配对差的区间是否跨过 0，比分别看两个系统各自的区间更准确。某个系统一条冲突都没有时，它的区间会退化成 [0, 0]，这不说明结果没有不确定性。
 
-## 9. 下结论的规则（事先定好）
+## 9. 下结论的规则（事先定好，后加一条）
 
-- 只有区间不包含"没有差别"（胜率 0.5、冲突率差 0）时，才说一方更好；否则写"没有证据表明两者有差别"。区间上端或下端恰好是 0 的，写"在边界上"。
+- 只有区间不包含"没有差别"（胜率 0.5、冲突率差 0）时，才说一方更好；否则写"没有证据表明两者有差别"。区间上端或下端恰好是 0 的，写"在边界上"。**这一句是看到 test 结果之后才加的**，在提交 `7385c26` 中与"冲突率区间改为精确计算"一起加入。事先定好的规则（提交 `e1c2057`）只有前一句；按那条规则，8k 的冲突率差 [−3.8, 0.0] 应写成"没有证据表明两者有差别"。见[结果](results.zh-CN.md)第 1 节。
 - 两种方法都只训练了 1 个种子。区间只反映商品抽样的波动，不反映重新训练的波动，所以结论一律写成"在单种子下"，差距较小时说明它可能来自训练随机性。
 - 评委判出的冲突率偏低（漏判约三分之一），只用来比较系统之间的高低。
-- 输出长度（平均词数、超过 35 词的比例、截断数）只作描述，不参与判断。人工盲评和逐 token 的案例分析本轮没有做。
+- 输出长度（平均词数、超过 35 词的比例、截断数）只作描述，不参与判断，数字见[正式训练报告](../results/training/formal_v1_report.md)。方案里的其他描述性护栏指标（照抄标题的比例、开头多样性、老师给整条广告的 log-prob）没有计算。人工盲评和逐 token 的案例分析本轮没有做。
 
 ## 10. 复现
 

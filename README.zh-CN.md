@@ -7,7 +7,7 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 - **SFT**：用老师写的广告做监督微调；
 - **OPD**：在线策略蒸馏，学生自己采样广告，老师逐 token 打分。
 
-两种方法都用先经人工标签校准过的 LLM 评委评测：pairwise 评委评广告质量，再用 Bradley–Terry 模型汇总；rubric 评委检查广告是否与商品资料矛盾。
+两种方法都用先经人工标签校准过的 LLM 评委评测：pairwise 评委评广告质量，再用 Bradley–Terry 模型汇总；rubric 评委检查广告是否与商品资料冲突。
 
 📄 论文初稿：[docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · 完整 test 评测结果：[docs/results.zh-CN.md](docs/results.zh-CN.md)
 
@@ -22,21 +22,23 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 | 4k | 0.493 [0.47, 0.52] | 7.5% / 9.2% | −1.7 [−3.7, +0.3] |
 | 8k | **0.446** [0.42, 0.47] | 6.1% / 8.0% | −1.9 [−3.8, 0.0] |
 
-胜率的算法：两个顺序都赢记 1，各赢一次记 0.5。区间是按商品重抽样的 bootstrap 区间，冲突率差的区间是精确计算的。加粗表示区间不包含"没有差别"（胜率 0.5、差值 0）。
+胜率的算法：OPD 在两个顺序都赢记 1，两个顺序结论不同记 0.5。区间是按商品重抽样的 bootstrap 区间，冲突率差的区间是精确计算的。加粗表示区间不包含"没有差别"（胜率 0.5、差值 0）。8k 冲突率差的区间上端正好是 0，结果文档记为"在边界上"；这条判定是看到结果之后才加的（见 [docs/results.zh-CN.md](docs/results.zh-CN.md) 第 1 节）。
 
-- **质量偏向 SFT，忠实度偏向 OPD。** 胜率的点估计在所有规模上都偏向 SFT，2k 和 8k 显著。OPD 在所有规模上被评委判为与商品资料冲突的广告都更少，1k 和 2k 显著，8k 在边界上。
-- **大部分提升来自前 1k 个商品。** 对未训练学生，SFT 1k 和 OPD 1k 的胜率分别为 0.88 和 0.87，冲突率从 17.9% 降到 7.7%–11.4%。数据再多整体上仍有提升，但幅度更小，也不是每一档都显著。
+- **质量偏向 SFT，事实准确性偏向 OPD。** 胜率的点估计在所有规模上都偏向 SFT，2k 和 8k 显著。OPD 被评委判为与商品资料冲突的比例，点估计在所有规模上都更低，1k 和 2k 显著，8k 在边界上，4k 不显著。
+- **大部分提升来自前 1k 个商品。** 对未训练学生，SFT 1k 和 OPD 1k 的胜率分别为 0.88 和 0.87，冲突率从 17.9% 降到 7.7%–11.4%。数据再多整体上仍有提升，但幅度更小，有几档没有显著变化；OPD 的冲突率即使从 1k 到 8k 也没有显著下降。
 - **老师仍明显领先**：Bradley–Terry 分数 3.53，SFT 8k 为 2.80，OPD 8k 为 2.61；老师冲突率 2.8%。
-- **两个评委为什么方向相反**：pairwise 评委只看两条广告、不看商品资料，发现不了与商品矛盾的说法。所以质量和忠实度要分开测。
+- **两个评委方向相反的一种可能解释（未验证）**：pairwise 评委只看两条广告、不看商品资料，发现不了与商品冲突的说法。这可能解释方向相反，但结果中没有验证。无论如何，质量和事实准确性都要分开测。
 
-2–5 个百分点的差距可能部分来自训练随机性，一个种子无法排除。局限性见论文。
+2–5 个百分点的差距可能部分甚至全部来自训练随机性，一个种子无法排除。局限性见 [docs/results.zh-CN.md](docs/results.zh-CN.md) 第 6 节和论文。
 
 ## 评委与校准
 
 | 评委 | 测什么 | 与人工的一致程度 | 说明 |
 |---|---|---|---|
 | Pairwise（DeepSeek，A/B 两个顺序） | 两条广告哪条更好 | 100 对校准样本上一致率 83.5% | [评测](docs/evaluation.zh-CN.md)、[四评委对比](results/pairwise/comparison/report.md) |
-| Rubric（DeepSeek） | 广告是否与商品资料矛盾（`factual_support`） | 130 条广告上准确率 0.938，Cohen's κ 0.716 | [评测](docs/evaluation.zh-CN.md)、[rubric v0.2](docs/rubric.zh-CN.md) |
+| Rubric（DeepSeek） | 广告是否与商品资料冲突（`factual_support`） | 130 条广告上一致率 0.938，Cohen's κ 0.716 | [评测](docs/evaluation.zh-CN.md)、[rubric v0.2](docs/rubric.zh-CN.md) |
+
+这些一致率偏乐观：人工标签只来自一位标注者；100 条 pairwise 标签中有 15 条是在模型辅助复核后改的；rubric 规则和评委选择用的是同一批 130 条广告（[评测第 5.3 节](docs/evaluation.zh-CN.md)）。
 
 Bradley–Terry 的比较设计在任何 test 评委判断之前提交（[configs/eval/bt/test_sft_opd_v1.toml](configs/eval/bt/test_sft_opd_v1.toml)，方法见 [docs/evaluation.zh-CN.md](docs/evaluation.zh-CN.md)）。
 
@@ -146,9 +148,9 @@ PYTHONPATH=src .venv/bin/python scripts/llm_smoke.py --model deepseek
 | 校准集广告和比较对 | `scripts/generate_candidates.py`、`build_candidate_pairs.py` | [评测第 2 节](docs/evaluation.zh-CN.md) |
 | 人工标注 | `tools/pairwise_annotation.py`、`tools/rubric_annotation.py` | [评测第 3 节](docs/evaluation.zh-CN.md) |
 | 评委校准 | `scripts/evaluate_pairwise.py`、`evaluate_rubric.py`、`compare_rubric.py` | [评测第 4–5 节](docs/evaluation.zh-CN.md) |
-| 老师数据 | `scripts/generate_teacher_data.py`、`generate_teacher_test.py` | [数据第 7 节](docs/data.zh-CN.md) |
-| SFT / OPD 训练（Colab GPU） | `scripts/sft/`、`scripts/opd/`、`scripts/formal/` | [训练](docs/training.zh-CN.md)、[训练报告](results/training/formal_v1_report.md) |
-| Test 评测 | `scripts/build_bt_pairs.py`、`evaluate_pairwise.py`、`summarize_bt.py`、`evaluate_rubric.py --candidates` | [评测第 6–9 节](docs/evaluation.zh-CN.md)、[结果](docs/results.zh-CN.md) |
+| 老师数据 | `scripts/generate_teacher_data.py`、`generate_teacher_test.py` | [数据第 7 节](docs/data.zh-CN.md)、[评测第 6 节](docs/evaluation.zh-CN.md) |
+| SFT / OPD 训练（Colab GPU） | `scripts/build_training_prompts.py`、`dev_generate.py`、`import_generation_outputs.py`、`scripts/sft/`、`scripts/opd/`、`scripts/formal/` | [训练](docs/training.zh-CN.md)、[训练报告](results/training/formal_v1_report.md) |
+| Test 评测 | `scripts/build_bt_pairs.py`、`evaluate_pairwise.py`、`summarize_bt.py`、`evaluate_rubric.py --candidates`、`summarize_rubric.py` | [评测第 6–9 节](docs/evaluation.zh-CN.md)、[结果](docs/results.zh-CN.md) |
 
 开发说明（文件布局、Git 边界、输入输出约定、记录格式、在代码中调用客户端）见 [docs/development.zh-CN.md](docs/development.zh-CN.md)。
 

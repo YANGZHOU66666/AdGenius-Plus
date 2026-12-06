@@ -9,7 +9,7 @@ This document describes the evaluation from start to end: first choose and freez
 Ad evaluation has two dimensions, measured separately:
 
 - **Ad quality**: which of two ads is better. Measured with a pairwise judge; the judge **sees only the text of the two ads**.
-- **Factual accuracy**: whether an ad contradicts the product information. Measured with a rubric judge; the judge sees **the product information plus one ad**.
+- **Factual accuracy**: whether an ad conflicts with the product information. Measured with a rubric judge; the judge sees **the product information plus one ad**.
 
 The pairwise judge cannot see the product information, so it cannot detect invented or wrong content. An ad that is more specific and more appealing but wrong can win in pairwise. The two dimensions must be measured and reported separately.
 
@@ -30,7 +30,7 @@ flowchart LR
   CAL --> RB
 ```
 
-gold is used for human labeling, for setting the rubric rules and for calibrating the judges. test is evaluated once, at the end, and takes no part in prompt tuning, judge selection or learning-rate selection. Neither takes part in student training or learning-rate selection. The sources of the two product sets are in [Data](data.md).
+gold is used for human labeling, for setting the rubric rules, for calibrating the judges, and for the teacher pilot that chose the teacher's settings ([Training](training.md) Section 2). test is evaluated once, at the end, and takes no part in prompt tuning, judge selection or learning-rate selection. Neither takes part in student training or learning-rate selection. The sources of the two product sets are in [Data](data.md).
 
 ## 2. gold calibration set
 
@@ -47,7 +47,7 @@ gold is 100 products. The files are in `data/eval/gold/`; the products are in `p
 
 The 4 models share one system prompt (a short English ad, one or two sentences, preferably under 25 words and at most 35 words, using only information supported by the product information), temperature 0.2. `render_product_information` renders the product information as text: product name, category, features, description and filtered details; price, rating and images are not sent. Failed items were rerun with the original settings using [retry_failed_candidates.py](../scripts/retry_failed_candidates.py); in the end all 400 succeeded. Results are in `results_<alias>.jsonl`; prompt, model and parameters are recorded in `manifest.json`.
 
-The existing 400 ads need no new API calls. To run a separate generation, give a new output directory: `generate_candidates.py --input data/eval/gold/product_items.jsonl --output-dir artifacts/generation/<new run>`; to rerun that run's failed items, use `retry_failed_candidates.py --source-dir artifacts/generation/<new run>`. Both scripts refuse to overwrite existing files, and a new run does not replace the frozen data in `data/eval/gold/`.
+The existing 400 ads need no new API calls. To run a separate generation, give a new output directory: `generate_candidates.py --input data/eval/gold/product_items.jsonl --output-dir artifacts/generation/<new run>`; to rerun that run's failed items, use `retry_failed_candidates.py --source-dir artifacts/generation/<new run>`. `generate_candidates.py` refuses to overwrite existing files. `retry_failed_candidates.py` repairs the run directory in place; before the first repair it copies the original files to a sibling directory `<dir>_original/`. Neither command touches the frozen data in `data/eval/gold/`.
 
 **100 pairs** ([build_candidate_pairs.py](../scripts/build_candidate_pairs.py)). One pair is drawn per product: with seed 42, a separate random number generator is built for each product, and 2 of the 4 models are drawn uniformly. The counts of the six model combinations are random and were not forced to balance; see `candidate_pairs.manifest.json`.
 
@@ -68,7 +68,7 @@ Open http://127.0.0.1:8765/?annotator_id=zhou .
 ![pairwise workbench](images/pairwise-workbench.png)
 
 - The page shows the product information and two ads, with model names hidden. Left and right are randomized each time a pair is opened, and the winner is saved by candidate ID, so position does not affect the result.
-- One ad must be chosen; there are no ties. The judgment considers whether facts are supported, whether the information is specific and useful, and whether the wording is clear, natural and concise; longer is not better. A reason is optional.
+- One ad must be chosen; there are no ties. The judgment considers whether facts are supported, whether the information is specific and useful, and whether the wording is clear, natural and concise; longer is not better. A reason is optional; a reason typed but not yet saved is kept as a draft in `pairwise_drafts_<annotator>.json` in the same directory (this file is not ignored by Git).
 - Labels are in `pairwise_annotations_zhou.jsonl` (human PairwiseResult records, `annotation_set_id = gold_pairwise_v2`, `protocol_version = pairwise-v0.1`).
 - After all 100 pairs were labeled, they were reviewed once with model assistance; **15 were changed after the annotator confirmed**. The original labels and review records are kept only locally.
 - The human can see the product information and the pairwise judge cannot, so their input conditions are not identical.
@@ -93,9 +93,9 @@ Open http://127.0.0.1:8766/?annotator_id=zhou .
 - **pairwise labels were reviewed**: the 15 changes were made after seeing model opinions.
 - **rubric rules and labels come from the same data**: the v0.2 boundary rulings were set on these 130 ads; see "Limitations" in [Rubric](rubric.md).
 
-Both workbenches use file locks, revision checks and atomic writes to keep several open pages from corrupting a file. A different `annotator_id` writes to a separate file.
+Both workbenches use file locks, revision checks and atomic writes to keep several open pages from corrupting a file. A different `annotator_id` writes to a separate file. The workbenches listen only on 127.0.0.1 and have no login: `annotator_id` only chooses which file is written.
 
-**Note: by default the workbenches open the official labels.** Editing them changes the gold data hash; afterwards the matching manifest must be updated and the comparison statistics rerun (otherwise `validate_gold_data.py` fails). Another annotator should use their own ID, for example `?annotator_id=chengkai` in the URL or `--annotator chengkai` at startup; the labels then go to a separate `pairwise_annotations_chengkai.jsonl` or `rubric_annotations_chengkai.jsonl`.
+**Note: by default the workbenches open the official labels.** Editing them changes the gold data hash; afterwards the matching manifest must be updated and the comparison statistics rebuilt (otherwise `validate_gold_data.py` fails). For rubric labels, `compare_rubric.py` rebuilds the statistics. For pairwise labels there is no rebuild script: the gold manifest and the metrics and manifest in `results/pairwise/comparison/` have to be updated by hand. Another annotator should use their own ID, for example `?annotator_id=chengkai` in the URL or `--annotator chengkai` at startup; the labels then go to a separate `pairwise_annotations_chengkai.jsonl` or `rubric_annotations_chengkai.jsonl`.
 
 ## 4. LLM judges
 
@@ -110,7 +110,7 @@ The two judges share one model client ([shared/llm.py](../src/adgenius/shared/ll
   | Status | Meaning |
   |---|---|
   | `stable` | Both requests succeeded and chose the same ad |
-  | `order_inconsistent` | Both requests succeeded but chose different ads. This is an order effect, not a quality tie, and is not retried until consistent |
+  | `order_inconsistent` | Both requests succeeded but chose different ads. This shows an order effect, often on pairs that are close in quality; it is not retried until consistent. In Bradley–Terry scoring it counts as a tie (0.5) |
   | `incomplete` | At least one order failed or is missing |
 
 ### 4.2 rubric judge
@@ -131,7 +131,7 @@ Each judge has one config file in `configs/eval/`. Inference parameters differ b
 | Qwen Flash (`qwen3.7-flash`) | `pairwise_qwen.toml` | `rubric_qwen.toml` | thinking off, temperature 0, at most 1,024 |
 | Claude Haiku (`claude-haiku-5-5`) | `pairwise_claude.toml` | `rubric_claude.toml` | adaptive thinking, effort low, no temperature set, at most 2,048 |
 
-Claude uses native JSON schema output; the other three use JSON mode plus local validation. Keys go in `.env`; see the root README.
+Names in parentheses are the providers' model IDs; the aliases in `configs/models.toml` are `deepseek`, `gpt6_luna`, `qwen` and `claude`. Claude uses native JSON schema output; the other three use JSON mode plus local validation. Keys go in `.env`; see the root README.
 
 ### 4.4 Running, retries and resuming
 
@@ -148,14 +148,14 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_pairwise.py --run-id deepseek_g
 
 - **Output**: standard results go to `results/<pairwise|rubric>/<run_id>/` and are in Git; call logs go to `artifacts/<pairwise|rubric>/<run_id>/calls.jsonl` and stay local. A pairwise result directory has `results.jsonl`, `decisions.jsonl`, `metrics.json` and `manifest.json`; a rubric one has `results.jsonl`, `metrics.json` and `manifest.json`.
 - **Concurrency**: `--workers`, default 8 for pairwise and 6 for rubric. Concurrency does not affect results and can be changed when resuming. pairwise holds a process lock (`.run.lock`) on the results and log directories, so a second process with the same run ID fails at once; rubric has no process lock, so do not start two processes with the same run ID.
-- **Retries**: pairwise makes at most 4 attempts per order (timeouts, 408, 429 and 5xx are retried automatically; invalid JSON, refusals and truncated outputs are recorded as failures and retried on rerun). rubric makes at most 4 attempts per item, with waits of 2, 4 and 8 seconds, retrying both network errors and JSON parse failures; items that still fail are recorded as `judge_failed`.
+- **Retries**: pairwise makes at most 4 attempts per order (timeouts, 408, 429 and 5xx are retried automatically; invalid JSON, refusals and truncated outputs are recorded as failures and retried on rerun). rubric makes at most 4 attempts per item, with waits of 2, 4 and 8 seconds, retrying both network errors and JSON parse failures; items that still fail are recorded as `judge_failed`. These are the judges' own attempts. Inside each rubric attempt, the model client also retries transient HTTP errors up to 2 more times (client defaults: 60-second timeout, `max_retries` 2); the pairwise judge turns client retries off (`max_retries = 0`) and uses a 90-second timeout.
 - **Resuming**: every attempt is appended to the call log and written to disk at once; the log is the basis for resuming. Rerunning with the same run ID keeps the successful items and fills in only failed or missing ones. The result files are refreshed at most every 15 seconds during a run, and written in full in input order when the run ends or is interrupted.
 - **When to change the run ID**: the manifest records hashes of the inputs, prompts, config, code and schema. If any of them changes, resuming is refused and a new run ID is required. Do not edit an old manifest to resume.
-- **Randomness**: even at temperature 0, about 5% of verdicts change when the same pair is judged again. Calling the judge again does not guarantee the same judgment; the frozen result files are the experimental record.
+- **Randomness**: even at temperature 0, about 5% of verdicts change when the same pair is judged again (measured in a concurrency test outside the repository). Calling the judge again does not guarantee the same judgment; the frozen result files are the experimental record.
 
 ## 5. Judge calibration and selection
 
-Each of the four judges was run once on gold and compared with the human labels. For both tasks **DeepSeek** (`deepseek-flash`, i.e. DeepSeek-V4.1-Flash) was chosen as the default judge.
+Each of the four judges was run once on gold and compared with the human labels. These calibration runs have no `metrics.json` of their own; their statistics are in `results/pairwise/comparison/` and `results/rubric/comparison/`. For both tasks **DeepSeek** (`deepseek-flash`, i.e. DeepSeek-V4.1-Flash) was chosen as the default judge.
 
 ### 5.1 pairwise
 
@@ -168,7 +168,7 @@ Each of the four judges was run once on gold and compared with the human labels.
 
 - Agreement is first averaged over both orders (AB and BA) within each product, then averaged over the 100 products.
 - DeepSeek agrees most with the human labels, has a low order effect, no failures, and is the fastest. It is not from the same model family as the student or the teacher.
-- The gap between DeepSeek and GPT is not significant: the 95% interval of their agreement difference is −2.0 to +9.0 percentage points (product-paired bootstrap, 10,000 resamples).
+- DeepSeek's lead is significant only over Claude. The 95% intervals of the agreement differences (product-paired bootstrap, 10,000 resamples) are −2.0 to +9.0 points against GPT, −0.5 to +9.5 against Qwen and +2.5 to +17.5 against Claude. The choice of DeepSeek over Qwen therefore rests mainly on order consistency (87% vs 72%) and on pairs where both orders agree and match the human (77 vs 65).
 - DeepSeek picks the ad it sees first 44.5% of the time.
 
 Full numbers are in [results/pairwise/comparison/report.md](../results/pairwise/comparison/report.md).
@@ -187,10 +187,10 @@ The positive class is "conflict". kappa removes chance agreement: 86.2% of the h
 Intervals are item-level bootstrap, 10,000 resamples, seed 20261124. The statistics are written to `results/rubric/comparison/` by [compare_rubric.py](../scripts/compare_rubric.py).
 
 - DeepSeek has the highest agreement and kappa and the **fewest false positives**. When a judge is used to compare generation models, false positives penalize good ads, so few false positives matters more than catching a few more conflicts.
-- DeepSeek's weakness is **missed conflicts**: it catches only 12 of the 18 human conflicts, so the conflict rate it reports is low. It suits comparing systems against each other, not measuring an absolute conflict rate.
+- DeepSeek's weakness is **missed conflicts**: it catches only 12 of the 18 human conflicts (recall 0.67, 95% interval 0.44–0.88), so the conflict rate it reports is low. It suits comparing systems against each other, not measuring an absolute conflict rate.
 - The intervals of DeepSeek, GPT and Claude overlap heavily; 130 items are not enough to show a significant difference among the three. Qwen's kappa is close to 0, so its judgments are close to random; all 24 failures are unfinished JSON, and 23 of them hit the 1,024-token limit.
 - On the 30 ads from the other models, which the human labeled as conflict-free, DeepSeek and GPT have no false positives, Claude has 1 and Qwen has 5.
-- Claude marked 2 items as conflicts without quoting text. After changing them to no conflict under the rules, its agreement is 0.931 and kappa 0.703, still below DeepSeek.
+- Claude marked 2 items as conflicts without quoting text. After changing them to no conflict under the rules, its agreement is 0.931 and kappa 0.703, still below DeepSeek. Qwen has 1 such item (063); after changing it, Qwen's agreement is 0.754 and kappa 0.056.
 
 Examples that all or most of the three stronger judges missed:
 
@@ -252,9 +252,9 @@ The design file is [configs/eval/bt/test_sft_opd_v1.toml](../configs/eval/bt/tes
 | Starting point | `base` vs SFT 1k, OPD 1k, SFT 8k, OPD 8k | 4 | How much training adds |
 | Reference | teacher vs SFT 8k, teacher vs OPD 8k | 2 | How far the students are from the teacher |
 
-With 16 comparisons and 10 systems the cycle rank is 7, so the fit check is meaningful. The teacher is compared only with 8k because students have a very low win rate against the teacher, and comparisons at small scale would hit the floor. A GLM reference from an earlier plan was dropped: the question is which method better transfers this teacher's ability, and the starting point and the teacher already fix the two ends of the scale.
+With 16 comparisons and 10 systems the cycle rank is 7, so the fit check is meaningful. The teacher is compared only with 8k because, when the design was made, students were expected to have a very low win rate against the teacher, so comparisons at small scale would likely hit the floor. A GLM reference from an earlier plan was dropped: the question is which method better transfers this teacher's ability, and the starting point and the teacher already fix the two ends of the scale.
 
-**The design was committed before any test judge judgment** (commit `e1c2057`) and has not been changed since.
+**The design was committed before any judge call on test** (commit `e1c2057`) and has not been changed since.
 
 ### 7.3 Pairs
 
@@ -292,12 +292,12 @@ PYTHONPATH=src .venv/bin/python scripts/evaluate_rubric.py \
 
 `metrics.json` gives each system's conflict rate and the conflict-rate difference for every pair of systems on the same products. Each system has only one 0/1 result per product, so the product-level bootstrap interval can be **computed exactly**, without sampling (`bootstrap.method = "exact"`). When comparing two systems, checking whether the interval of the paired difference crosses 0 is more accurate than looking at each system's own interval. When a system has no conflicts at all, its interval collapses to [0, 0]; this does not mean the result has no uncertainty.
 
-## 9. Rules for conclusions (fixed in advance)
+## 9. Rules for conclusions (fixed in advance, with one later addition)
 
-- One side is called better only when the interval excludes "no difference" (win rate 0.5, conflict-rate difference 0); otherwise the text says "no evidence of a difference between the two". When the upper or lower end of the interval is exactly 0, the text says "borderline".
+- One side is called better only when the interval excludes "no difference" (win rate 0.5, conflict-rate difference 0); otherwise the text says "no evidence of a difference between the two". When the upper or lower end of the interval is exactly 0, the text says "borderline". **This last sentence was added after the test results were seen**, in commit `7385c26`, together with the switch to exact conflict-rate intervals. The rule fixed in advance (commit `e1c2057`) has only the first sentence; under it, the 8k conflict-rate difference [−3.8, 0.0] reads "no evidence of a difference". See [Results](results.md) Section 1.
 - Each method was trained with only 1 seed. The intervals reflect only variation from product sampling, not from retraining, so every conclusion is stated as "under a single seed", and small gaps are noted as possibly coming from training randomness.
 - The conflict rate reported by the judge is low (about one third of conflicts are missed), so it is used only to compare systems against each other.
-- Output length (mean word count, share over 35 words, truncated count) is descriptive only and is not used for conclusions. Blind human evaluation and token-level case analysis were not done in this round.
+- Output length (mean word count, share over 35 words, truncated count) is descriptive only and is not used for conclusions; the numbers are in the [formal training report](../results/training/formal_v1_report.md). The other descriptive guardrails in the plan (share of ads copying the title, opening diversity, teacher log-prob of the whole ad) were not computed. Blind human evaluation and token-level case analysis were not done in this round.
 
 ## 10. Reproduction
 

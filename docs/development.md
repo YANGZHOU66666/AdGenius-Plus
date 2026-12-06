@@ -33,7 +33,7 @@ Scripts only orchestrate; they do not reimplement client or judge logic. Shared 
 
 | In Git | Local only |
 |---|---|
-| Frozen datasets and manifests in `data/` | `artifacts/`: full call journals, training pool cache, checkpoints, intermediate run files |
+| Frozen datasets and manifests in `data/` | `artifacts/`: full call logs, training pool cache, checkpoints, intermediate run files |
 | Per-item results, statistics and reports in `results/` | `.env` (keys) |
 | Code, configs, prompts, schemas, documents, tests | Raw Amazon data (kept outside the repository) |
 | | `deprecated/`: retired data, raw human labels and review records, old pilots, old documents |
@@ -45,13 +45,13 @@ Scripts only orchestrate; they do not reimplement client or judge logic. Shared 
 | Step | Reads | Writes |
 |---|---|---|
 | Data split | Raw data outside the repository | `data/splits/v1/`, `data/processed/v1/`; the training pool goes to `artifacts/cache/office_products/` |
-| Gold candidate generation | `data/eval/gold/product_items.jsonl` | `artifacts/generation/<run>/` (results and call journal); repairing failures uses the same directory |
-| Pair building | The four GenerationResult files in `data/eval/gold/` | A new file given by `--output`; refuses to overwrite frozen pairs |
+| Gold candidate generation | `data/eval/gold/product_items.jsonl` | `artifacts/generation/<run>/` (results and call log); repairing failures rewrites the same directory, after backing up the originals to `<run>_original/` |
+| Pair building | Gold: the four GenerationResult files in `data/eval/gold/` (`build_candidate_pairs.py`). Test: the BT design and the generation files it lists (`build_bt_pairs.py`) | A new file given by `--output`; both refuse to overwrite frozen pairs |
 | Human labeling | `data/eval/gold/` | Human label files in the same directory, written on every click |
-| Judges | Frozen pairs or candidates, human labels | Results to `results/<pairwise|rubric>/<judge_run_id>/`, call journals to `artifacts/<pairwise|rubric>/<judge_run_id>/` |
+| Judges | Frozen pairs or candidates, human labels | Results to `results/<pairwise|rubric>/<judge_run_id>/`, call logs to `artifacts/<pairwise|rubric>/<judge_run_id>/` |
 | BT statistics | BT design, pair file, judge results | `results/bt/<design_name>/` |
 | Smoke test | — | writes the raw response only when `--output` is given; `artifacts/smoke/` is the suggested place |
-| Offline validation | `data/`, `results/` | Writes no files; call journals and raw data are optional |
+| Offline validation | `data/`, `results/` | Writes no files; call logs and raw data are optional |
 
 Outputs of a run are written to `artifacts/` first. Once you decide to freeze them as a shared dataset, write a snapshot with a manifest under `data/` and leave the original run record unchanged.
 
@@ -88,11 +88,11 @@ All schemas are JSON Schema Draft 2020-12 and live in [metadata/schemas/](../met
 | `truncated` | Truncated original text | `output_too_long` | Stopped at the output length limit, but text was written |
 | `failed` | `null` | Error code | No usable ad: request failure, refusal, empty output, or an empty body when the length limit ran out |
 
-Error codes: `timeout`, `network_error`, `rate_limit`, `auth_error`, `provider_error`, `empty_output`, `invalid_output`, `output_too_long`. Retries and raw responses are only in the call journal; the record keeps only the final result.
+Error codes: `timeout`, `network_error`, `rate_limit`, `auth_error`, `provider_error`, `empty_output`, `invalid_output`, `output_too_long`. Retries and raw responses are only in the call log; the record keeps only the final result.
 
 How different uses handle `truncated` and `failed`:
 
-- **Evaluations that rank systems** (the 10 systems on test): the denominator is all products; `success` and `truncated` are evaluated as usual, and the number of truncated ads is reported separately; `failed` is scored by a rule fixed in advance (counted as a loss). Each system generates once per product and is not regenerated based on content; a whole batch is rerun only when an infrastructure failure leaves the whole batch missing. Failed judge calls may be retried.
+- **Evaluations that rank systems** (the 10 systems on test): `success` and `truncated` are evaluated as usual, and the number of truncated ads is reported separately. In pairwise and Bradley–Terry the denominator is all products, and `failed` is scored by a rule fixed in advance (the failed side loses). In the rubric a `failed` generation has no ad to judge, so it is skipped and counted in `skipped_failed_generations`; the denominator is the ads judged. Each system generates once per product and is not regenerated based on content; a whole batch is rerun only when an infrastructure failure leaves the whole batch missing. Failed judge calls may be retried.
 - **Gold comparison pairs, rubric calibration samples and teacher training data**: only `success` is used.
 - `scripts/retry_failed_candidates.py` repairs only `failed` and does not retry `truncated`.
 
@@ -137,8 +137,10 @@ What per-line schema checks cannot catch is checked when a dataset is built: `pr
 ## 5. Calling models from code
 
 ```python
+from dotenv import load_dotenv
 from adgenius.shared.llm import LLMClient, ModelConfig
 
+load_dotenv(".env")  # the client reads keys only from environment variables
 config = ModelConfig.from_toml("configs/models.toml", "deepseek")
 with LLMClient(config) as client:
     response = client.generate(
@@ -151,6 +153,7 @@ print(response.text)
 
 - Supports the OpenAI-compatible protocol, Claude Messages, Google generateContent and local Ollama.
 - You can pass `json_mode` and native `provider_options`; the latter is merged directly into the request JSON but cannot override the model, the messages or the token limit. Provider settings, such as turning off thinking, go in the model's `request_options` in `models.toml`.
+- If the key variable is not set, the request raises a `ValueError` before anything is sent.
 - Retries are capped, and a final failure raises an `LLMError` (with the number of attempts, the HTTP status code and similar details); the client does not repair JSON output by the model and does not hide failures.
 - The Alibaba Cloud endpoint defaults to Beijing; set `DASHSCOPE_BASE_URL` to use another workspace.
 - Scripts load `.env` explicitly; do not put keys in code, logs or commits.
@@ -161,7 +164,7 @@ print(response.text)
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 ```
 
-All tests are offline and need no API key. They cover: the client (including Google), generation and retries, pair building, the workbench backends, both judges, BT and rubric statistics, data splitting, training helper scripts (no GPU or Colab needed), gold data validation, and document checks (`test_docs.py`: every document has both an English and a Chinese version, the switch line is correct, the two languages have the same headings, tables, code block counts and numbers, and the same link targets, a Chinese version links to the Chinese version of any document that has one, and every relative link in the Markdown files tracked by Git resolves).
+All tests are offline and need no API key. They cover: the client (including Google), generation and retries, pair building, the workbench backends, both judges, BT and rubric statistics, the train/dev split and the test-product build, training helper scripts (no GPU or Colab needed), gold data validation, and document checks (`test_docs.py`: every document has both an English and a Chinese version, the switch line is correct, the two languages have the same headings, tables, code block counts and numbers, and the same link targets, a Chinese version links to the Chinese version of any document that has one, and every relative link in the Markdown files tracked by Git resolves).
 
 The frontend logic of the pairwise workbench has a separate Node test:
 
@@ -177,8 +180,8 @@ This re-checks the gold data, the human labels and the calibration statistics; s
 
 ## 7. When adding something new
 
-- **New dataset**: put it in its own directory under `data/`, with a `manifest.json` (source, hashes, schema version, build command). Before writing, check that it does not overlap with gold, test, train or dev. Once frozen, do not overwrite it; build scripts refuse to overwrite by default.
-- **New judge run**: use a new `judge_run_id` and do not reuse an existing directory; configs go in `configs/eval/` and prompts in `prompts/eval/`. Official results go into `results/`; call journals stay in `artifacts/`.
+- **New dataset**: put it in its own directory under `data/`, with a `manifest.json` (source, hashes, schema version, build command). Before writing, check that it does not overlap with gold, test, train or dev. Once frozen, do not overwrite it. Not every script protects frozen files: `build_candidate_pairs.py`, `build_bt_pairs.py`, `build_test_products.py`, `build_train_split.py` and `import_generation_outputs.py` refuse to overwrite by default, but `build_data_split.py`, `build_rubric_sample.py`, `generate_teacher_data.py` (when it freezes a set) and the default outputs of `summarize_bt.py`, `summarize_rubric.py` and `compare_rubric.py` write to fixed paths without asking. Give them a new output path when you only want to check.
+- **New judge run**: use a new `judge_run_id` and do not reuse an existing directory; configs go in `configs/eval/` and prompts in `prompts/eval/`. Official results go into `results/`; call logs stay in `artifacts/`.
 - **New test comparison**: write and commit the BT design file before calling the judge.
 - **Separate IDs**: data splits, datasets, label revisions, judge protocols and runs each use their own IDs; do not merge them. Existing run IDs and annotation set IDs (such as `gold_pairwise_v2`) stay the same even if directory names change.
 - **New documents**: write the English `X.md` and the Chinese `X.zh-CN.md` together, with the switch line at the top, and keep the structure and numbers of the two versions the same; `test_docs.py` checks this. Experiment reports (under `results/`) are written in English only.

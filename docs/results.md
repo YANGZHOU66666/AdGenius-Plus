@@ -6,7 +6,7 @@ This document reports the final evaluation of the 0.8B student trained with SFT 
 
 ## 1. Conclusions
 
-The two evaluations point in opposite directions: **the judge prefers the ads written by SFT, and the ads written by OPD conflict less with the product information.**
+The two evaluations point in opposite directions: **the judge prefers the ads written by SFT (significantly at 2k and 8k), and the ads written by OPD conflict less with the product information (significantly at 1k and 2k).**
 
 | Scale | Ad quality: OPD win rate vs SFT [95% interval] | Factual accuracy: conflict rate difference OPD − SFT [95% interval] |
 |---|---|---|
@@ -16,10 +16,12 @@ The two evaluations point in opposite directions: **the judge prefers the ads wr
 | 8k | 0.446 [0.42, 0.47]: SFT better | −1.9 [−3.8, 0.0]: borderline; the upper end of the interval is exactly 0 |
 
 - **Ad quality:** With a single seed, OPD does not beat SFT at any scale, and SFT is significantly better at 2k and 8k. The plan's hypothesis that "OPD is more data-efficient when there are few products" is not supported: at 1k there is no evidence of a difference between the two.
-- **Factual accuracy:** With a single seed, OPD has a lower conflict rate than SFT at all four scales. The gap is significant at 1k and 2k and borderline at 8k.
-- **Training itself has a clear effect:** After training on 1k products, both methods win about 0.88 of pairs against the untrained student, and the conflict rate drops from 17.9% to 7.7%–11.4%. Overall, more data improves both measures, but not at every step: OPD's conflict rate goes from 7.7% at 1k to 7.9% at 2k, and at 2k→4k the win-rate intervals of both methods include 0.5. The 397B teacher is still ahead: it wins 0.67 against SFT 8k and has a conflict rate of 2.8%.
+- **Factual accuracy:** With a single seed, OPD's point estimate of the conflict rate is lower than SFT's at all four scales. The gap is significant at 1k and 2k and borderline at 8k; at 4k there is no evidence of a difference.
+- **Training itself has a clear effect:** After training on 1k products, both methods win about 0.87–0.88 of pairs against the untrained student, and the conflict rate drops from 17.9% to 7.7%–11.4%. More data helps, but not at every step and not on every measure. On ad quality, both methods improve significantly from 1k to 2k and from 4k to 8k, while at 2k→4k the win-rate intervals of both include 0.5. On conflict rate, SFT falls significantly from 1k to 8k (by 3.4 points), but OPD's 1k-to-8k change is not significant (+1.6 [−0.4, +3.6]), and no step between neighboring scales is significant for either method. The 397B teacher is still ahead: it wins 0.67 against SFT 8k and has a conflict rate of 2.8%.
 
-The decision rule was fixed in advance ([Evaluation](evaluation.md) Section 9): a conclusion is drawn only when the interval excludes "no difference" (win rate 0.5, conflict rate difference 0). Both methods were trained with only 1 seed, so the intervals reflect only the variation from sampling products, not the variation from retraining. The win rate differences of 3 to 5 points at 2k and 8k, and the conflict rate differences of 2 to 4 points, could all come from training randomness.
+The decision rule was fixed in advance, with one later addition described below ([Evaluation](evaluation.md) Section 9): a conclusion is drawn only when the interval excludes "no difference" (win rate 0.5, conflict rate difference 0). Both methods were trained with only 1 seed, so the intervals reflect only the variation from sampling products, not the variation from retraining. The win rate differences of 3 to 5 points at 2k and 8k, and the conflict rate differences of 2 to 4 points, could all come from training randomness.
+
+One part of the rule was added after the test results were seen: the "borderline" label for an interval end that is exactly 0. It was added in the same commit (`7385c26`) that switched the conflict-rate intervals to exact computation, which moved the upper end of the 8k interval from −0.1 to exactly 0. The rule fixed in advance (commit `e1c2057`) says only that the interval must exclude "no difference"; under that rule the 8k conflict-rate difference reads "no evidence of a difference".
 
 ## 2. Evaluation setup
 
@@ -36,7 +38,7 @@ Truncated ads keep their original text and are evaluated as usual. In pairwise, 
 
 **Judge**: both evaluations use DeepSeek (`deepseek-flash`). It had the highest agreement of all judges in both the pairwise and the rubric calibration; the reasons for the choice are in [Evaluation](evaluation.md) Section 5 and the [four-judge comparison](../results/pairwise/comparison/report.md). DeepSeek is not from the same model family as the student or the teacher.
 
-**Design before results**: the comparison design ([test_sft_opd_v1.toml](../configs/eval/bt/test_sft_opd_v1.toml)) was committed (`e1c2057`) before any test judgment. This evaluation did not go back and change the design, the rules or the judge configuration.
+**Design before results**: the comparison design ([test_sft_opd_v1.toml](../configs/eval/bt/test_sft_opd_v1.toml)) was committed (`e1c2057`) before any test judgment. The design and the judge configuration were not changed after that. Two things were changed after the results were seen: the conflict-rate intervals were switched to exact computation (Section 4.1), and the "borderline" label was added to the decision rule (Section 1). Together they moved the 8k conflict-rate difference from significant to borderline.
 
 ## 3. Ad quality: pairwise + Bradley–Terry
 
@@ -55,7 +57,7 @@ Truncated ads keep their original text and are evaluated as usual. In pairwise, 
 - **Scoring**: the two orders of each pair are averaged. Winning both counts as 1, opposite results count as 0.5 (a tie), and losing both counts as 0.
 - **Bradley–Terry fit**: `base` is fixed at 0, and a score difference of 1 corresponds to an expected win rate of 73%. Each comparison gets 0.5 virtual ties; product-level bootstrap with 2,000 resamples. Method in [Evaluation](evaluation.md) Section 7.
 
-**Judge run**: all 32,000 calls succeeded, with no failures or retries. The two orders agreed on 73.7% of pairs; these systems are close in quality, so many ties are expected. The first-position choice rate is 49.5%, so the judge does not favor the ad it sees first.
+**Judge run**: all 32,000 calls succeeded, with no failures or retries. The two orders agreed on 73.7% of pairs; the other 26.3% are order-inconsistent and score 0.5. These systems are close in quality, so many such pairs are expected. The first-position choice rate is 49.5%, so the judge does not favor the ad it sees first.
 
 ### 3.2 Bradley–Terry scores
 
@@ -88,7 +90,7 @@ Win rates are for the first system in each row.
 | SFT 4k vs 2k | 346 / 344 / 310 | 0.518 [0.49, 0.54] | 0.515 |
 | SFT 8k vs 4k | 390 / 343 / 267 | 0.561 [0.54, 0.58] | 0.569 |
 | OPD 2k vs 1k | 444 / 311 / 245 | 0.600 [0.57, 0.62] | 0.602 |
-| OPD 4k vs 2k | 344 / 356 / 300 | 0.522 [0.50, 0.55] | 0.528 |
+| OPD 4k vs 2k | 344 / 356 / 300 | 0.522 [0.496, 0.547] | 0.528 |
 | OPD 8k vs 4k | 363 / 355 / 282 | 0.540 [0.52, 0.56] | 0.537 |
 | SFT 1k vs `base` | 820 / 119 / 61 | 0.879 [0.86, 0.90] | 0.880 |
 | OPD 1k vs `base` | 804 / 134 / 62 | 0.871 [0.85, 0.89] | 0.874 |
@@ -158,6 +160,7 @@ This is one possible explanation; this report does not test it. To test it, one 
 - **Single seed**: each method was trained with only 1 seed; training randomness was not assessed.
 - **Single judge**: both evaluations use only DeepSeek; no second judge and no blind human review checked the conclusions on test.
 - **Judge coverage**: the pairwise judge does not check facts; the rubric judge misses about a third of the conflicts and was validated mainly on one kind of error.
+- **Learning rates at the grid edge**: the chosen learning rates sit at the edge of the searched grids (OPD 2e-6 is the largest value tried, SFT 5e-6 the smallest), so a better learning rate for either method may lie outside the grid, and the SFT–OPD comparison could change with it ([Training](training.md) Section 5).
 - **Scale curve**: the curve shows checkpoints from a single training pass, not separate runs trained to convergence at each scale.
 - **Scope**: the conclusions apply only to this teacher, these two judges and this task.
 - **Judge randomness**: even at temperature 0, about 5% of the decisions change when the same pair is judged again (a concurrency test outside the repository). The product-level bootstrap intervals take this one round of judgments as given and do not separately estimate the variation from rejudging.
@@ -171,7 +174,7 @@ This is one possible explanation; this report does not test it. To test it, one 
 | Pairwise judge results | `results/pairwise/deepseek41_test_sft_opd_v1/` (results, decisions, metrics, manifest) |
 | Bradley–Terry statistics | `results/bt/test_sft_opd_v1/` (metrics.json, report.md, manifest.json) |
 | Rubric judge results | `results/rubric/deepseek41_rubric_v1_test/` (results, metrics, manifest) |
-| Call journals (local, ignored by git) | `artifacts/pairwise/deepseek41_test_sft_opd_v1/`, `artifacts/rubric/deepseek41_rubric_v1_test/` |
+| Call logs (local, ignored by git) | `artifacts/pairwise/deepseek41_test_sft_opd_v1/`, `artifacts/rubric/deepseek41_rubric_v1_test/` |
 
 Token usage: pairwise about 14.9 million input and 2 million output; rubric about 10.3 million input and 0.67 million output.
 

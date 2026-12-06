@@ -1,6 +1,6 @@
 # SFT learning-rate selection (dev, 2026-11-24)
 
-Experiment `sft_lr_sweep_v1`: the SFT learning-rate selection of the experiment plan ([docs/training.md](../../../docs/training.md) §5). The selection rules were fixed before any judge result was seen and are the same as for [the OPD selection](../opd_lr_sweep_v1/report.md). Their original text is in `evaluation.rules` of [manifest.json](manifest.json).
+Experiment `sft_lr_sweep_v1`: the SFT learning-rate selection. The selection rules were fixed before any judge result was seen and are the same as for [the OPD selection](../opd_lr_sweep_v1/report.md). Their text as fixed at the time is in `evaluation.rules` of [manifest.json](manifest.json); a summary is in [docs/training.md](../../../docs/training.md) §5.
 
 ## Conclusion
 
@@ -64,7 +64,7 @@ Experiment `sft_lr_sweep_v1`: the SFT learning-rate selection of the experiment 
 ## Comparison with the OPD sweep
 
 - Same prompts, same data order, same dev generation settings and judging rules.
-- The three OPD learning rates differ clearly (the strongest within-group comparison has a win rate of 0.77), while the three SFT learning rates differ very little. SFT is not sensitive to the learning rate in this range, so the choice matters little for formal training.
+- The three OPD learning rates differ clearly (the strongest within-group comparison has a win rate of 0.77), while the three SFT learning rates differ very little. No difference between the SFT learning rates is significant in this range. With one seed and 200 dev products this does not show that SFT is insensitive to the learning rate, and 5e-6 is the smallest value tried.
 
 ## Cost and time
 

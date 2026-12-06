@@ -7,7 +7,7 @@ AdGenius+ compares two ways of distilling a large teacher (Qwen3.5-397B) into a 
 - **SFT**: supervised fine-tuning on ads written by the teacher;
 - **OPD**: on-policy distillation, where the student samples its own ads and the teacher scores them token by token.
 
-Both are evaluated with LLM judges that were first calibrated against human labels: a pairwise judge for ad quality, summarized with a Bradley–Terry model, and a rubric judge for factual consistency with the product information.
+Both are evaluated with LLM judges that were first calibrated against human labels: a pairwise judge for ad quality, summarized with a Bradley–Terry model, and a rubric judge that checks whether an ad conflicts with the product information (factual accuracy).
 
 📄 Paper (first draft): [docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · Full test results: [docs/results.md](docs/results.md)
 
@@ -22,21 +22,23 @@ Both are evaluated with LLM judges that were first calibrated against human labe
 | 4k | 0.493 [0.47, 0.52] | 7.5% / 9.2% | −1.7 [−3.7, +0.3] |
 | 8k | **0.446** [0.42, 0.47] | 6.1% / 8.0% | −1.9 [−3.8, 0.0] |
 
-Win rate counts both judge orders won as 1 and a split as 0.5. Intervals are product-level bootstrap intervals; the Δ intervals are computed exactly. Bold marks differences whose interval excludes no difference (0.5 or 0).
+A pair counts as 1 when OPD wins in both judge orders and 0.5 when the two orders disagree. Intervals are product-level bootstrap intervals; the Δ intervals are computed exactly. Bold marks results whose interval excludes the no-difference value (0.5 for win rate, 0 for Δ). The 8k Δ interval ends exactly at 0, which the results report calls borderline; that label was added after the results were seen (see [docs/results.md](docs/results.md), Section 1).
 
-- **Quality favors SFT; faithfulness favors OPD.** Pairwise point estimates favor SFT at every scale, significantly at 2k and 8k. OPD has fewer judged contradictions with the product information at every scale, significantly at 1k and 2k and borderline at 8k.
-- **Most of the gain comes from the first 1k products.** Against the untrained student, SFT 1k and OPD 1k win 0.88 and 0.87 of pairs, and the conflict rate drops from 17.9% to 7.7–11.4%. More data still helps overall, but by less, and not significantly at every step.
+- **Quality favors SFT; factual accuracy favors OPD.** Pairwise point estimates favor SFT at every scale, significantly at 2k and 8k. OPD's point estimate of judged conflicts with the product information is lower at every scale, significantly at 1k and 2k, borderline at 8k and not significant at 4k.
+- **Most of the gain comes from the first 1k products.** Against the untrained student, SFT 1k and OPD 1k win 0.88 and 0.87 of pairs, and the conflict rate drops from 17.9% to 7.7–11.4%. More data still helps overall, but by less, and some steps show no significant change; OPD's conflict rate does not fall significantly even from 1k to 8k.
 - **The teacher is still clearly ahead**: Bradley–Terry score 3.53 versus 2.80 (SFT 8k) and 2.61 (OPD 8k), conflict rate 2.8%.
-- **Why the two judges disagree**: the pairwise judge sees only the two ads, not the product, so it cannot catch a claim that contradicts the product. Quality and faithfulness have to be measured separately.
+- **A possible reason the two judges disagree (not tested)**: the pairwise judge sees only the two ads, not the product, so it cannot catch a claim that conflicts with the product. This may explain the opposite directions, but the results do not test it. Either way, quality and factual accuracy have to be measured separately.
 
-Differences of 2–5 points could partly come from training randomness, which one seed cannot rule out. Limitations are discussed in the paper.
+Differences of 2–5 points could come partly or entirely from training randomness, which one seed cannot rule out. Limitations are listed in Section 6 of [docs/results.md](docs/results.md) and in the paper.
 
 ## Judges and their calibration
 
 | Judge | Measures | Human agreement | Details |
 |---|---|---|---|
-| Pairwise (DeepSeek, both A/B orders) | Which of two ads is better | 83.5% on 100 calibration pairs | [evaluation](docs/evaluation.md), [4-judge comparison](results/pairwise/comparison/report.md) |
-| Rubric (DeepSeek) | Does the ad contradict the product information (`factual_support`) | accuracy 0.938, Cohen's κ 0.716 on 130 ads | [evaluation](docs/evaluation.md), [rubric v0.2](docs/rubric.md) |
+| Pairwise (DeepSeek, both A/B orders) | Which of two ads is better | agreement 83.5% on 100 calibration pairs | [evaluation](docs/evaluation.md), [4-judge comparison](results/pairwise/comparison/report.md) |
+| Rubric (DeepSeek) | Does the ad conflict with the product information (`factual_support`) | agreement 0.938, Cohen's κ 0.716 on 130 ads | [evaluation](docs/evaluation.md), [rubric v0.2](docs/rubric.md) |
+
+These agreements are optimistic. All human labels come from one annotator; 15 of the 100 pairwise labels were changed in a model-assisted review; and the rubric rules and the choice of judge were both set on the same 130 ads ([evaluation §5.3](docs/evaluation.md)).
 
 The Bradley–Terry comparison design was committed before any test judgment ([configs/eval/bt/test_sft_opd_v1.toml](configs/eval/bt/test_sft_opd_v1.toml), method in [docs/evaluation.md](docs/evaluation.md)).
 
@@ -130,7 +132,7 @@ Copy `.env.example` to `.env` and fill in the keys you need. Scripts load `.env`
 |---|---|---|
 | `deepseek` | DeepSeek, `DEEPSEEK_API_KEY` | pairwise and rubric judge (default) |
 | `qwen397b` | Alibaba Cloud Model Studio, `DASHSCOPE_API_KEY` | teacher ads |
-| `qwen`, `claude`, `gpt6_luna` | DashScope, Anthropic, OpenAI | candidate judges in calibration |
+| `qwen`, `claude`, `gpt6_luna` | Alibaba Cloud Model Studio, Anthropic, OpenAI | candidate judges in calibration |
 | `gemma_31b`, `glm53_flash`, `longcat`, `qwen_local` | Google, Zhipu, LongCat, local Ollama | calibration ad generators |
 | — | Tinker, `TINKER_API_KEY` | teacher log-probs during OPD |
 
@@ -146,9 +148,9 @@ PYTHONPATH=src .venv/bin/python scripts/llm_smoke.py --model deepseek
 | Calibration ads and pairs | `scripts/generate_candidates.py`, `build_candidate_pairs.py` | [evaluation §2](docs/evaluation.md) |
 | Human labeling | `tools/pairwise_annotation.py`, `tools/rubric_annotation.py` | [evaluation §3](docs/evaluation.md) |
 | Judge calibration | `scripts/evaluate_pairwise.py`, `evaluate_rubric.py`, `compare_rubric.py` | [evaluation §4–5](docs/evaluation.md) |
-| Teacher data | `scripts/generate_teacher_data.py`, `generate_teacher_test.py` | [data §7](docs/data.md) |
-| SFT / OPD training (Colab GPU) | `scripts/sft/`, `scripts/opd/`, `scripts/formal/` | [training](docs/training.md), [training report](results/training/formal_v1_report.md) |
-| Test evaluation | `scripts/build_bt_pairs.py`, `evaluate_pairwise.py`, `summarize_bt.py`, `evaluate_rubric.py --candidates` | [evaluation §6–9](docs/evaluation.md), [results](docs/results.md) |
+| Teacher data | `scripts/generate_teacher_data.py`, `generate_teacher_test.py` | [data §7](docs/data.md), [evaluation §6](docs/evaluation.md) |
+| SFT / OPD training (Colab GPU) | `scripts/build_training_prompts.py`, `dev_generate.py`, `import_generation_outputs.py`, `scripts/sft/`, `scripts/opd/`, `scripts/formal/` | [training](docs/training.md), [training report](results/training/formal_v1_report.md) |
+| Test evaluation | `scripts/build_bt_pairs.py`, `evaluate_pairwise.py`, `summarize_bt.py`, `evaluate_rubric.py --candidates`, `summarize_rubric.py` | [evaluation §6–9](docs/evaluation.md), [results](docs/results.md) |
 
 Developer notes (file layout, Git boundary, input/output contract, record formats, calling the client from code) are in [docs/development.md](docs/development.md).
 

@@ -45,8 +45,8 @@ tests/                 离线测试
 | 步骤 | 读 | 写 |
 |---|---|---|
 | 数据划分 | 仓库外的原始数据 | `data/splits/v1/`、`data/processed/v1/`；训练池写到 `artifacts/cache/office_products/` |
-| gold 候选生成 | `data/eval/gold/product_items.jsonl` | `artifacts/generation/<run>/`（结果和调用日志）；修复失败用同一目录 |
-| 构建 pair | `data/eval/gold/` 中四份 GenerationResult | `--output` 指定的新文件；拒绝覆盖冻结的 pair |
+| gold 候选生成 | `data/eval/gold/product_items.jsonl` | `artifacts/generation/<run>/`（结果和调用日志）；修复失败会改写同一目录，改写前把原文件备份到 `<run>_original/` |
+| 构建 pair | gold：`data/eval/gold/` 中四份 GenerationResult（`build_candidate_pairs.py`）。test：BT 设计文件及其中列出的生成文件（`build_bt_pairs.py`） | `--output` 指定的新文件；两者都拒绝覆盖冻结的 pair |
 | 人工标注 | `data/eval/gold/` | 同目录下的人工标签文件，每次点击即写入 |
 | 评委 | 冻结的 pair 或候选、人工标签 | 结果到 `results/<pairwise|rubric>/<judge_run_id>/`，调用日志到 `artifacts/<pairwise|rubric>/<judge_run_id>/` |
 | BT 统计 | BT 设计、pair 文件、评委结果 | `results/bt/<设计名>/` |
@@ -92,7 +92,7 @@ tests/                 离线测试
 
 不同用途怎么处理 `truncated` 和 `failed`：
 
-- **给系统排名的评测**（test 上的 10 个系统）：分母是全部商品；`success` 和 `truncated` 照常评，截断数单独报告；`failed` 按事先定的规则计分（判负）。每个系统对每件商品只生成一次，不按内容重新生成；只有基础设施故障导致整批缺失才整批重跑。评委调用失败可以重试。
+- **给系统排名的评测**（test 上的 10 个系统）：`success` 和 `truncated` 照常评，截断数单独报告。pairwise 和 Bradley–Terry 的分母是全部商品，`failed` 按事先定的规则计分（失败的一方判负）。rubric 中 `failed` 的生成没有广告可判，直接跳过并计入 `skipped_failed_generations`，分母是实际判过的广告。每个系统对每件商品只生成一次，不按内容重新生成；只有基础设施故障导致整批缺失才整批重跑。评委调用失败可以重试。
 - **gold 比较对、rubric 校准样本和老师训练数据**：只用 `success`。
 - `scripts/retry_failed_candidates.py` 只修复 `failed`，不重试 `truncated`。
 
@@ -137,8 +137,10 @@ tests/                 离线测试
 ## 5. 在代码里调用模型
 
 ```python
+from dotenv import load_dotenv
 from adgenius.shared.llm import LLMClient, ModelConfig
 
+load_dotenv(".env")  # 客户端只从环境变量读密钥
 config = ModelConfig.from_toml("configs/models.toml", "deepseek")
 with LLMClient(config) as client:
     response = client.generate(
@@ -151,6 +153,7 @@ print(response.text)
 
 - 支持 OpenAI 兼容协议、Claude Messages、Google generateContent 和本地 Ollama。
 - 可以传 `json_mode` 和原生 `provider_options`；后者直接并入请求 JSON，但不能覆盖模型、消息和 token 上限。`models.toml` 里模型的 `request_options` 放平台设置，例如关闭思考。
+- 没有设置密钥变量时，请求在发出前就抛出 `ValueError`。
 - 重试次数有上限，最终失败时抛出 `LLMError`（带尝试次数、HTTP 状态码等信息）；客户端不修复模型输出的 JSON，也不隐藏失败。
 - 阿里云端点默认北京；用其他工作空间时设置 `DASHSCOPE_BASE_URL`。
 - 脚本显式加载 `.env`；不要把密钥写进代码、日志或提交。
@@ -161,7 +164,7 @@ print(response.text)
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests
 ```
 
-全部离线，不需要 API key。覆盖：客户端（含 Google）、生成和重试、pair 构建、标注台后端、两个评委、BT 和 rubric 统计、数据划分、训练辅助脚本（不需要 GPU 或 Colab）、gold 数据校验，以及文档检查（`test_docs.py`：每篇文档的中英文版本都在、切换行正确、两种语言的标题/表格/代码块数量和数字、链接目标一致，中文版链接到有中文版的文档时用中文版，Git 跟踪的 Markdown 文件里的相对链接都能解析）。
+全部离线，不需要 API key。覆盖：客户端（含 Google）、生成和重试、pair 构建、标注台后端、两个评委、BT 和 rubric 统计、train/dev 划分和 test 商品构建、训练辅助脚本（不需要 GPU 或 Colab）、gold 数据校验，以及文档检查（`test_docs.py`：每篇文档的中英文版本都在、切换行正确、两种语言的标题/表格/代码块数量和数字、链接目标一致，中文版链接到有中文版的文档时用中文版，Git 跟踪的 Markdown 文件里的相对链接都能解析）。
 
 pairwise 标注台的前端逻辑另有一个 Node 测试：
 
@@ -177,7 +180,7 @@ PYTHONPATH=src .venv/bin/python scripts/validate_gold_data.py
 
 ## 7. 加新东西时
 
-- **新数据集**：放在 `data/` 下自己的目录，带 `manifest.json`（来源、哈希、schema 版本、生成命令）。写入前检查与 gold、test、train、dev 不重叠。冻结后不覆盖，构建脚本默认拒绝覆盖。
+- **新数据集**：放在 `data/` 下自己的目录，带 `manifest.json`（来源、哈希、schema 版本、生成命令）。写入前检查与 gold、test、train、dev 不重叠。冻结后不覆盖。不是每个脚本都会保护冻结文件：`build_candidate_pairs.py`、`build_bt_pairs.py`、`build_test_products.py`、`build_train_split.py` 和 `import_generation_outputs.py` 默认拒绝覆盖；`build_data_split.py`、`build_rubric_sample.py`、`generate_teacher_data.py`（冻结一个集合时）以及 `summarize_bt.py`、`summarize_rubric.py`、`compare_rubric.py` 的默认输出会直接写固定路径，不会询问。只想核对时，给它们指定新的输出路径。
 - **新评委运行**：用新的 `judge_run_id`，不要复用已有目录；配置放在 `configs/eval/`，prompt 放在 `prompts/eval/`。正式结果进 `results/`，调用日志留在 `artifacts/`。
 - **新 test 比较**：先写好并提交 BT 设计文件，再调用评委。
 - **独立的 ID**：数据划分、数据集、标注修订、评委协议和运行各用各的 ID，不要合并。已有的 run ID 和标注集 ID（如 `gold_pairwise_v2`）即使目录名变了也保持不变。
