@@ -145,7 +145,7 @@
   },
   "criterion": "factual_support",
   "input_mode": "candidates",
-  "note": "Judged conflict rates, not human labels. Judges miss some human-labelled conflicts (docs/rubric_judge_agreement.md), so use these to compare generators judged by the same run rather than as absolute conflict rates.",
+  "note": "Judged conflict rates, not human labels. Judges miss some human-labelled conflicts (docs/evaluation.md §5.2), so use these to compare generators judged by the same run rather than as absolute conflict rates.",
   "paired_differences": [
     {
       "difference_ci95": [

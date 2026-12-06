@@ -218,7 +218,7 @@ def generator_rates(results: list[dict[str, Any]], items: list[dict[str, Any]],
                              "iterations": iterations, "seed": seed},
                "by_generator": by_generator, "paired_differences": paired,
                "note": ("Judged conflict rates, not human labels. Judges miss some human-labelled conflicts "
-                        "(docs/rubric_judge_agreement.md), so use these to compare generators judged by the same "
+                        "(docs/evaluation.md §5.2), so use these to compare generators judged by the same "
                         "run rather than as absolute conflict rates.")}
     if calls is not None:
         summary["calls"] = _call_totals(calls)

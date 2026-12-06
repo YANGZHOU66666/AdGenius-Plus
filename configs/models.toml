@@ -14,7 +14,7 @@ base_url_env = "DASHSCOPE_BASE_URL"
 api_key_env = "DASHSCOPE_API_KEY"
 request_options = { enable_thinking = false }
 
-# Teacher for the distillation experiments (docs/sft_opd_experiment_plan.md).
+# Teacher for the distillation experiments (docs/training.md).
 # Thinking off; top_p 1.0 so samples follow the teacher's full distribution.
 [models.qwen397b]
 provider = "openai_compatible"
