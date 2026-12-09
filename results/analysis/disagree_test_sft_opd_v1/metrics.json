@@ -1,0 +1,134 @@
+{
+  "1k": {
+    "pairs": 1000,
+    "sft_wins_both_orders": 382,
+    "opd_wins_both_orders": 355,
+    "sft_wins_but_sft_conflicts": 39,
+    "...and_opd_ad_clean": 28,
+    "opd_wins_but_opd_conflicts": 23,
+    "...and_sft_ad_clean": 11,
+    "conflict_rate_sft_when_sft_wins": 0.102,
+    "conflict_rate_sft_when_sft_loses": 0.138,
+    "conflict_rate_opd_when_opd_wins": 0.065,
+    "conflict_rate_opd_when_opd_loses": 0.086,
+    "examples": [
+      {
+        "product": "test_product_000325",
+        "sft_ad": "Make your style pop with the Shaffer Ion Blue gel pen, featuring a vibrant blue ink, polished chrome center, and comfortable wide grip.",
+        "opd_ad": "Create a bold statement with the Sheaffer Ion Blue Gel Rollerball Pen. Its light plastic barrel and polished chrome center band offer a stylish, comfortable grip for any creative or work setting.",
+        "rubric_reason": "The ad states the pen has blue ink, but the product details list the ink color as 'Blue,White'. However, the product name is 'Sheaffer Ion Blue Gel Rollerball Pen' and the ad's 'blue ink' matches the title, so per the title-decides rule this is not a conflict. The ad's other claims (polished chrome center, comfortable wide grip) are supported by the features/description. | conflicts: ad \"vibrant blue ink\" vs information \"Ink Color: Blue,White\""
+      },
+      {
+        "product": "test_product_000421",
+        "sft_ad": "Get 20 pre-sharpened No. 2 pencils in a box. These poplar lead pencils feature a stronger, improved eraser for reliable writing in school or the office.",
+        "opd_ad": "Sharpened pencils for school or office use.",
+        "rubric_reason": "The product information states each box contains 144 pencils (144/box, 20 boxes of 144), but the ad says a box contains 20 pencils. The 20 refers to the number of boxes, not the pencils per box. | conflicts: ad \"Get 20 pre-sharpened No. 2 pencils in a box.\" vs information \"Pencils Pre-sharpened No. 2 144/box 20 Boxes of 144\""
+      },
+      {
+        "product": "test_product_000538",
+        "sft_ad": "Get a 1-pack of Speedy Inks compatible toner for HP LaserJet Pro M402 series printers. This black cartridge delivers vivid, crisp text and graphics for up to 26 pages.",
+        "opd_ad": "Print crisp, vivid text and graphics with this SpeedyInks compatible toner cartridge for HP 26A CF226A.",
+        "rubric_reason": "The ad states the cartridge yields up to 26 pages, but the information gives '26' as the HP 26A cartridge model/standard yield designation, not a page yield of 26 pages. A 26-page yield conflicts with the product information. | conflicts: ad \"for up to 26 pages\" vs information \"Compatible Toner Cartridge for CF226A / HP 26A Standard Yield 26\""
+      }
+    ]
+  },
+  "2k": {
+    "pairs": 1000,
+    "sft_wins_both_orders": 374,
+    "opd_wins_both_orders": 308,
+    "sft_wins_but_sft_conflicts": 34,
+    "...and_opd_ad_clean": 24,
+    "opd_wins_but_opd_conflicts": 15,
+    "...and_sft_ad_clean": 8,
+    "conflict_rate_sft_when_sft_wins": 0.091,
+    "conflict_rate_sft_when_sft_loses": 0.097,
+    "conflict_rate_opd_when_opd_wins": 0.049,
+    "conflict_rate_opd_when_opd_loses": 0.094,
+    "examples": [
+      {
+        "product": "test_product_000036",
+        "sft_ad": "Customize these medium-point ballpoint pens with a stylus tip and custom name message. This bulk pack includes 108 colorful, black-ink pens for personalized gifts.",
+        "opd_ad": "Personalize these medium-point ballpoint pens with custom name logos and free engraving. This bulk set includes 12, 24, 36, 60, 72, 84, 108, 144, 156, 204, 252, 288, 300, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504, 504,",
+        "rubric_reason": "The ad states the pack includes 108 pens, but the product details list Number of Items: 1, which conflicts with the claimed count of 108 pens in the pack. | conflicts: ad \"This bulk pack includes 108 colorful, black-ink pens\" vs information \"Number of Items: 1\""
+      },
+      {
+        "product": "test_product_000325",
+        "sft_ad": "Make your style pop with this vibrant blue gel rollerball pen. Featuring a comfortable grip and polished chrome accents, it delivers smooth writing for any occasion.",
+        "opd_ad": "Make your style pop with the Sheaffer Ion Blue Gel Rollerball Pen. Featuring a vibrant blue ink and a polished chrome center band, this 1-count pen offers a comfortable grip for any creative project.",
+        "rubric_reason": "The ad describes the pen as blue, but the product details list the color as Glossy Red. The title says 'Blue' but the title names the product as 'Sheaffer Ion Blue Gel Rollerball Pen' while the description and details describe the 'Shaffer pop' line with Glossy Red color; the color conflict is between the ad's 'blue' and the product details' 'Glossy Red'. | conflicts: ad \"vibrant blue gel rollerball pen\" vs information \"Color: Glossy Red\""
+      },
+      {
+        "product": "test_product_000995",
+        "sft_ad": "Secure artwork and maps with these heavy-duty, opaque brown kraft envelopes. Each 12.5 x 18.5-inch self-sealing envelope offers privacy for larger files.",
+        "opd_ad": "Store artwork and blueprints securely with these 25 heavy-duty brown kraft envelopes. Their non-adhesive closure and 28lb material offer privacy for larger documents.",
+        "rubric_reason": "The ad describes the envelopes as self-sealing, but the product information states a non-adhesive closure (and the description repeats 'Non-adhesive closure'). The product-details field 'Closure: Self-Seal' contradicts the features/description, but the title does not settle the closure type, so the statement conflicts with the information. | conflicts: ad \"self-sealing envelope\" vs information \"Non-adhesive closure\""
+      }
+    ]
+  },
+  "4k": {
+    "pairs": 1000,
+    "sft_wins_both_orders": 333,
+    "opd_wins_both_orders": 320,
+    "sft_wins_but_sft_conflicts": 26,
+    "...and_opd_ad_clean": 17,
+    "opd_wins_but_opd_conflicts": 18,
+    "...and_sft_ad_clean": 9,
+    "conflict_rate_sft_when_sft_wins": 0.078,
+    "conflict_rate_sft_when_sft_loses": 0.106,
+    "conflict_rate_opd_when_opd_wins": 0.056,
+    "conflict_rate_opd_when_opd_loses": 0.084,
+    "examples": [
+      {
+        "product": "test_product_000834",
+        "sft_ad": "Capture your ideas in this 220-page yellow sketchbook. Its durable hardcover and textured paper offer a reliable canvas for your creative projects.",
+        "opd_ad": "Capture your ideas in this 220-page yellow sketchbook featuring a hardcover design. Its textured paper and 110 sheets make it perfect for detailed drawing and creative projects.",
+        "rubric_reason": "The ad states the sketchbook has 220 pages, but the product details list a sheet count of 110. While the title also says '220 pages', the product details field 'Sheet Count: 110' directly conflicts with the ad's page count claim, and the title's '220 pages' is contradicted by the sheet count information. Since the title and product details contradict each other, and the ad's '220-page' claim conflicts with the sheet count of 110, this is a conflict. | conflicts: ad \"220-page\" vs information \"Sheet Count: 110\""
+      },
+      {
+        "product": "test_product_000487",
+        "sft_ad": "Help children master eight writing styles with this customizable poetry bulletin board. Each 12\" x 18\" poster includes a 16-page activity book for engaging learning.",
+        "opd_ad": "Help children identify eight writing styles with this customizable 12\" x 18\" bulletin board featuring a 16-page activity book.",
+        "rubric_reason": "The ad states each poster includes a 16-page activity book, but the information describes a single 16-page resource and activity book included with the set, not one per poster. | conflicts: ad \"Each 12\" x 18\" poster includes a 16-page activity book\" vs information \"Includes a 16 page resource and activity book\""
+      },
+      {
+        "product": "test_product_000754",
+        "sft_ad": "Organize your documents with this pack of eight Filexec clamp binders. Featuring a professional opaque finish in vibrant blue, hot pink, purple, green, and more, these letter-size binders offer reliable, durable storage for your office.",
+        "opd_ad": "Organize documents with this pack of eight opaque letter-size binders. Featuring a professional design in vibrant blue, hot pink, purple, green, and more, these clamps offer reliable support for your office needs.",
+        "rubric_reason": "The ad says the colors include 'and more' beyond blue, hot pink, purple, and green, but the product information lists exactly those four colors, so the ad implies additional colors that the information does not support. | conflicts: ad \"in vibrant blue, hot pink, purple, green, and more\" vs information \"Color: Blue, Hot Pink, Purple, Green\""
+      }
+    ]
+  },
+  "8k": {
+    "pairs": 1000,
+    "sft_wins_both_orders": 390,
+    "opd_wins_both_orders": 281,
+    "sft_wins_but_sft_conflicts": 21,
+    "...and_opd_ad_clean": 16,
+    "opd_wins_but_opd_conflicts": 18,
+    "...and_sft_ad_clean": 7,
+    "conflict_rate_sft_when_sft_wins": 0.054,
+    "conflict_rate_sft_when_sft_loses": 0.107,
+    "conflict_rate_opd_when_opd_wins": 0.064,
+    "conflict_rate_opd_when_opd_loses": 0.056,
+    "examples": [
+      {
+        "product": "test_product_000325",
+        "sft_ad": "Express your style with the Sheaffer Ion Blue gel rollerball. Featuring a wide, comfortable grip and polished chrome accents, this retractable pen delivers smooth writing for work or play.",
+        "opd_ad": "Make your style pop with the Sheaffer Ion Blue Gel Rollerball. This stylish pen features a wide, comfortable grip and a polished chrome center band.",
+        "rubric_reason": "The ad's claims (Sheaffer Ion Blue gel rollerball, wide comfortable grip, polished chrome accents, retractable, for work or play) are consistent with the product information. The product details list 'Glossy Red' as color, but the title names the product 'Blue,' and the title decides; the ad matches the title. No conflict."
+      },
+      {
+        "product": "test_product_000995",
+        "sft_ad": "Store and transfer artwork, blueprints, and maps securely with these 25 heavy-duty brown kraft envelopes. Their non-adhesive closure and 12-1/2 x 18-1/2 inch size ensure privacy for larger materials.",
+        "opd_ad": "Store artwork, blueprints, and maps securely with these 25 heavy-duty brown kraft envelopes. Their non-adhesive closures and 28lb opacity ensure privacy for your larger materials.",
+        "rubric_reason": "The ad states the envelopes have a non-adhesive closure, but the product details list the closure as Self-Seal, which is an adhesive closure. These cannot both be true of the same product. | conflicts: ad \"Their non-adhesive closure\" vs information \"Closure: Self-Seal\""
+      },
+      {
+        "product": "test_product_000705",
+        "sft_ad": "Share warm wishes with this 5-pack of 3D pop-up cards. Featuring unique blue, pink, orange, purple, and yellow designs, these 15x15-inch cards are perfect for invitations, birthdays, and anniversaries.",
+        "opd_ad": "Share warmth with this 5-pack of 3D pop-up cards featuring unique blue, pink, orange, purple, and yellow designs. Perfect for invitations, birthday cards, and more.",
+        "rubric_reason": "The ad states the cards are 15x15 inches, but the product information gives the size as 15x15 cm (5.91x5.91 inches). This is a different size for the same thing, so it conflicts. | conflicts: ad \"these 15x15-inch cards\" vs information \"Size:15*15CM/5.91*5.91\"\""
+      }
+    ]
+  }
+}

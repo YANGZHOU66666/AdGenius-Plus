@@ -1,0 +1,316 @@
+{
+  "systems": {
+    "base": {
+      "words": 48.74,
+      "nums": 4.41,
+      "grounded": 22.61,
+      "novel": 4.34,
+      "conflict_rate": 0.179,
+      "conflicts_per_grounded_term": 0.0081
+    },
+    "sft_1k": {
+      "words": 25.42,
+      "nums": 2.03,
+      "grounded": 11.82,
+      "novel": 3.94,
+      "conflict_rate": 0.114,
+      "conflicts_per_grounded_term": 0.0096
+    },
+    "sft_2k": {
+      "words": 24.77,
+      "nums": 1.71,
+      "grounded": 11.0,
+      "novel": 4.52,
+      "conflict_rate": 0.109,
+      "conflicts_per_grounded_term": 0.0099
+    },
+    "sft_4k": {
+      "words": 27.61,
+      "nums": 1.92,
+      "grounded": 11.74,
+      "novel": 5.18,
+      "conflict_rate": 0.092,
+      "conflicts_per_grounded_term": 0.0078
+    },
+    "sft_8k": {
+      "words": 26.05,
+      "nums": 2.19,
+      "grounded": 11.53,
+      "novel": 4.26,
+      "conflict_rate": 0.08,
+      "conflicts_per_grounded_term": 0.0069
+    },
+    "opd_1k": {
+      "words": 24.96,
+      "nums": 1.95,
+      "grounded": 10.96,
+      "novel": 3.46,
+      "conflict_rate": 0.077,
+      "conflicts_per_grounded_term": 0.007
+    },
+    "opd_2k": {
+      "words": 25.08,
+      "nums": 2.16,
+      "grounded": 11.01,
+      "novel": 3.7,
+      "conflict_rate": 0.079,
+      "conflicts_per_grounded_term": 0.0072
+    },
+    "opd_4k": {
+      "words": 26.45,
+      "nums": 2.19,
+      "grounded": 11.6,
+      "novel": 4.16,
+      "conflict_rate": 0.075,
+      "conflicts_per_grounded_term": 0.0065
+    },
+    "opd_8k": {
+      "words": 26.46,
+      "nums": 2.24,
+      "grounded": 11.62,
+      "novel": 4.11,
+      "conflict_rate": 0.061,
+      "conflicts_per_grounded_term": 0.0052
+    },
+    "teacher": {
+      "words": 26.62,
+      "nums": 1.89,
+      "grounded": 11.61,
+      "novel": 5.31,
+      "conflict_rate": 0.028,
+      "conflicts_per_grounded_term": 0.0024
+    }
+  },
+  "paired": {
+    "1k": {
+      "words": {
+        "diff": -0.458,
+        "ci95": [
+          -0.831,
+          -0.077
+        ]
+      },
+      "nums": {
+        "diff": -0.082,
+        "ci95": [
+          -0.171,
+          0.001
+        ]
+      },
+      "grounded": {
+        "diff": -0.858,
+        "ci95": [
+          -1.034,
+          -0.681
+        ]
+      },
+      "novel": {
+        "diff": -0.472,
+        "ci95": [
+          -0.616,
+          -0.324
+        ]
+      }
+    },
+    "2k": {
+      "words": {
+        "diff": 0.307,
+        "ci95": [
+          -0.003,
+          0.612
+        ]
+      },
+      "nums": {
+        "diff": 0.456,
+        "ci95": [
+          0.376,
+          0.537
+        ]
+      },
+      "grounded": {
+        "diff": 0.016,
+        "ci95": [
+          -0.143,
+          0.163
+        ]
+      },
+      "novel": {
+        "diff": -0.823,
+        "ci95": [
+          -0.962,
+          -0.685
+        ]
+      }
+    },
+    "4k": {
+      "words": {
+        "diff": -1.163,
+        "ci95": [
+          -1.462,
+          -0.856
+        ]
+      },
+      "nums": {
+        "diff": 0.274,
+        "ci95": [
+          0.192,
+          0.355
+        ]
+      },
+      "grounded": {
+        "diff": -0.14,
+        "ci95": [
+          -0.293,
+          0.027
+        ]
+      },
+      "novel": {
+        "diff": -1.018,
+        "ci95": [
+          -1.165,
+          -0.873
+        ]
+      }
+    },
+    "8k": {
+      "words": {
+        "diff": 0.404,
+        "ci95": [
+          0.137,
+          0.682
+        ]
+      },
+      "nums": {
+        "diff": 0.051,
+        "ci95": [
+          -0.028,
+          0.131
+        ]
+      },
+      "grounded": {
+        "diff": 0.091,
+        "ci95": [
+          -0.06,
+          0.245
+        ]
+      },
+      "novel": {
+        "diff": -0.155,
+        "ci95": [
+          -0.29,
+          -0.024
+        ]
+      }
+    }
+  },
+  "stratified": {
+    "1k": {
+      "raw_diff": -0.0369,
+      "standardized_diff": -0.0398
+    },
+    "2k": {
+      "raw_diff": -0.0299,
+      "standardized_diff": -0.0296
+    },
+    "4k": {
+      "raw_diff": -0.017,
+      "standardized_diff": -0.0158
+    },
+    "8k": {
+      "raw_diff": -0.019,
+      "standardized_diff": -0.0191
+    }
+  },
+  "conflict_by_nums": {
+    "0": [
+      58,
+      1131
+    ],
+    "1": [
+      154,
+      2046
+    ],
+    "2": [
+      165,
+      2112
+    ],
+    "3": [
+      310,
+      2709
+    ]
+  },
+  "examples": [
+    {
+      "product": "test_product_000137",
+      "system": "sft_8k",
+      "ad": "Send warm wishes for a speedy recovery with this 7x5 inch Papyrus card. Featuring a gold seal and premium yellow envelope, it's the perfect gift for anyone needing a smile.",
+      "nums": 2,
+      "grounded": 14,
+      "novel": 5,
+      "words": 30
+    },
+    {
+      "product": "test_product_000137",
+      "system": "opd_8k",
+      "ad": "Send warm wishes for a speedy recovery with this Papyrus Get Well Soon card. Featuring a colorful balloon bouquet, premium yellow envelope, and unique gold seal, it's the perfect gift for loved ones.",
+      "nums": 0,
+      "grounded": 18,
+      "novel": 5,
+      "words": 33
+    },
+    {
+      "product": "test_product_000582",
+      "system": "sft_8k",
+      "ad": "Protect your hard floor with this 75cm clear PVC chair mat. Its non-slip, rounded edges and waterproof surface prevent scratches while allowing your furniture to shine through.",
+      "nums": 1,
+      "grounded": 17,
+      "novel": 0,
+      "words": 27
+    },
+    {
+      "product": "test_product_000582",
+      "system": "opd_8k",
+      "ad": "Protect your hard floors and tables with this 1.5mm clear PVC mat. Its non-slip, waterproof design offers a round, rounded-edge design for easy cleaning and protection.",
+      "nums": 1,
+      "grounded": 12,
+      "novel": 3,
+      "words": 26
+    },
+    {
+      "product": "test_product_000867",
+      "system": "sft_8k",
+      "ad": "Write comfortably with the Paper Mate Comfortable Ultra mechanical pencil. Its soft grip and hourglass barrel deliver a smooth, ergonomic writing experience.",
+      "nums": 0,
+      "grounded": 11,
+      "novel": 6,
+      "words": 22
+    },
+    {
+      "product": "test_product_000867",
+      "system": "opd_8k",
+      "ad": "Write comfortably with the Paper Mate Comfortable Ultra Mechanical Pencil. Its soft grip and hourglass barrel ensure ease of use, while the no. 2 lead and refillable eraser make it a reliable choice for office and school.",
+      "nums": 1,
+      "grounded": 15,
+      "novel": 5,
+      "words": 37
+    },
+    {
+      "product": "test_product_000821",
+      "system": "sft_8k",
+      "ad": "Celebrate with this 5x7 inch Papyrus birthday card featuring a funny astronomy pun and foil highlights. Includes an envelope and gold seal for a galaxy-themed celebration.",
+      "nums": 2,
+      "grounded": 12,
+      "novel": 5,
+      "words": 26
+    },
+    {
+      "product": "test_product_000821",
+      "system": "opd_8k",
+      "ad": "Celebrate with this 5x7\" Papyrus birthday card featuring a funny astronomy pun and foil highlights. The 7x5\" card includes a gold seal and envelope.",
+      "nums": 4,
+      "grounded": 11,
+      "novel": 3,
+      "words": 24
+    }
+  ]
+}
