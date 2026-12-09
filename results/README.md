@@ -19,6 +19,16 @@ Per-item judge results, metrics, reports and training outputs shared in Git. Ful
 | `bt/test_sft_opd_v1/` | Bradley–Terry scores and per-comparison win/tie/loss: `metrics.json`, `report.md`, `manifest.json` |
 | `rubric/deepseek41_rubric_v1_test/` | `factual_support` judgments of all 10,000 test ads and conflict rates per system: `results.jsonl`, `metrics.json`, `manifest.json` |
 
+## Supplementary analyses (paper Appendix D)
+
+Three analyses that reuse the test judgments above, with no new model calls. Each folder holds `metrics.json` and `report.md`.
+
+| Path | Contents |
+|---|---|
+| `analysis/holm_test_sft_opd_v1/` | Two-sided p-values and Holm correction for the eight main OPD-vs-SFT tests, plus the conflict differences with quote-less conflict verdicts counted as no conflict, [report](analysis/holm_test_sft_opd_v1/report.md) |
+| `analysis/specificity_test_sft_opd_v1/` | Lexical specificity proxy per system and the conflict gap reweighted to SFT's product-term mix, [report](analysis/specificity_test_sft_opd_v1/report.md) |
+| `analysis/disagree_test_sft_opd_v1/` | Conflict rates of winning and losing ads in the same-scale OPD-vs-SFT comparisons, [report](analysis/disagree_test_sft_opd_v1/report.md) |
+
 ## Training
 
 | Path | Contents |
@@ -38,4 +48,18 @@ PYTHONPATH=src .venv/bin/python scripts/summarize_bt.py --design configs/eval/bt
 
 ```bash
 PYTHONPATH=src .venv/bin/python scripts/summarize_rubric.py --run-dir results/rubric/deepseek41_rubric_v1_test --generator-names base sft_1k sft_2k sft_4k sft_8k opd_1k opd_2k opd_4k opd_8k teacher_397b --output /tmp/rubric_check.json
+```
+
+Recompute the supplementary analyses (no API calls; each writes to `results/analysis/<name>_test_sft_opd_v1/`, or to `--output-dir`):
+
+```bash
+PYTHONPATH=src .venv/bin/python scripts/analysis/holm.py --output-dir /tmp/holm_check
+```
+
+```bash
+PYTHONPATH=src .venv/bin/python scripts/analysis/specificity.py --output-dir /tmp/specificity_check
+```
+
+```bash
+PYTHONPATH=src .venv/bin/python scripts/analysis/disagree.py --output-dir /tmp/disagree_check
 ```
