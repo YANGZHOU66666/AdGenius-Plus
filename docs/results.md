@@ -153,7 +153,9 @@ Paired differences on the same products (first minus second), in points:
 
 The pairwise judge sees only the ad text, not the product information, so it cannot detect content that is made up or that conflicts with the information. An ad that is more specific and more appealing but conflicts with the information can win in pairwise and be judged a conflict by the rubric. This is consistent with what we observe: SFT has a higher win rate and also more conflicts. The smoke tests before training also recorded examples of SFT making up information ([Training](training.md) Section 8).
 
-This is one possible explanation; this report does not test it. To test it, one could count the products on which an SFT ad wins in pairwise but is judged a conflict by the rubric, and look at what kinds of conflicts they are.
+We tested this after the report was first written (paper Section 6.4, [report](../results/analysis/disagree_test_sft_opd_v1/report.md)). Among products where SFT won both judge orders against OPD at the same scale, the winning SFT ad is judged a conflict in 10.2%, 9.1%, 7.8% and 5.4% of cases at 1k, 2k, 4k and 8k, and on 16 to 28 of these products per scale the OPD ad has none. SFT ads that lost both orders conflict more often, in 9.7% to 13.8% of cases. So the pairwise judge does not prefer ads that conflict with the product, but it does not penalize them either.
+
+A second check (paper Section 6.3, [report](../results/analysis/specificity_test_sft_opd_v1/report.md)) asks whether OPD avoids conflicts simply by saying less. By a lexical proxy that counts numbers and product terms, OPD ads are not less specific than SFT ads. Reweighting OPD's conflict rates to SFT's mix of product terms leaves the gap essentially unchanged: −4.0, −3.0, −1.6 and −1.9 points at 1k to 8k, against −3.7, −3.0, −1.7 and −1.9 before. Finally, with a Holm correction over the eight main tests, quality at 8k and conflicts at 1k and 2k remain significant, while quality at 2k does not ([report](../results/analysis/holm_test_sft_opd_v1/report.md)).
 
 ## 6. Limitations
 
