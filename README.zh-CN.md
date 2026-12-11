@@ -9,7 +9,7 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 
 两种方法都用先经人工标签校准过的 LLM 评委评测：pairwise 评委评广告质量，再用 Bradley–Terry 模型汇总；rubric 评委检查广告是否与商品资料冲突。
 
-📄 论文：[终稿](docs/AdGenius_final_report.pdf) · [初稿](docs/AdGenius_first_draft.pdf) · 🎬 视频：[YouTube](https://youtu.be/o89ZWFwIx38) · 完整 test 评测结果：[docs/results.zh-CN.md](docs/results.zh-CN.md)
+📄 论文：[终稿](docs/AdGenius_final_report.pdf) · [初稿](docs/AdGenius_first_draft.pdf) · 🎬 视频：[YouTube](https://youtu.be/o89ZWFwIx38) · [B 站](https://www.bilibili.com/video/BV1EpCWzoEoq/) · 完整 test 评测结果：[docs/results.zh-CN.md](docs/results.zh-CN.md)
 
 ## 主要结果
 

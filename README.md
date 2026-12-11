@@ -9,7 +9,7 @@ AdGenius+ compares two ways of distilling a large teacher (Qwen3.5-397B) into a 
 
 Both are evaluated with LLM judges that were first calibrated against human labels: a pairwise judge for ad quality, summarized with a Bradley–Terry model, and a rubric judge that checks whether an ad conflicts with the product information (factual accuracy).
 
-📄 Paper: [final report](docs/AdGenius_final_report.pdf) · [first draft](docs/AdGenius_first_draft.pdf) · 🎬 Video: [YouTube](https://youtu.be/o89ZWFwIx38) · Full test results: [docs/results.md](docs/results.md)
+📄 Paper: [final report](docs/AdGenius_final_report.pdf) · [first draft](docs/AdGenius_first_draft.pdf) · 🎬 Video: [YouTube](https://youtu.be/o89ZWFwIx38) · [Bilibili](https://www.bilibili.com/video/BV1EpCWzoEoq/) · Full test results: [docs/results.md](docs/results.md)
 
 ## Main results
 
