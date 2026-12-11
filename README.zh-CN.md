@@ -9,7 +9,7 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 
 两种方法都用先经人工标签校准过的 LLM 评委评测：pairwise 评委评广告质量，再用 Bradley–Terry 模型汇总；rubric 评委检查广告是否与商品资料冲突。
 
-📄 论文初稿：[docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · 完整 test 评测结果：[docs/results.zh-CN.md](docs/results.zh-CN.md)
+📄 论文：[终稿](docs/AdGenius_final_report.pdf) · [初稿](docs/AdGenius_first_draft.pdf) · 🎬 视频：[YouTube](https://youtu.be/o89ZWFwIx38) · [B 站](https://www.bilibili.com/video/BV1EpCWzoEoq/) · 完整 test 评测结果：[docs/results.zh-CN.md](docs/results.zh-CN.md)
 
 ## 主要结果
 
@@ -27,7 +27,8 @@ AdGenius+ 比较两种把大老师模型（Qwen3.5-397B）蒸馏到小学生模�
 - **质量偏向 SFT，事实准确性偏向 OPD。** 胜率的点估计在所有规模上都偏向 SFT，2k 和 8k 显著。OPD 被评委判为与商品资料冲突的比例，点估计在所有规模上都更低，1k 和 2k 显著，8k 在边界上，4k 不显著。
 - **大部分提升来自前 1k 个商品。** 对未训练学生，SFT 1k 和 OPD 1k 的胜率分别为 0.88 和 0.87，冲突率从 17.9% 降到 7.7%–11.4%。数据再多整体上仍有提升，但幅度更小，有几档没有显著变化；OPD 的冲突率即使从 1k 到 8k 也没有显著下降。
 - **老师仍明显领先**：Bradley–Terry 分数 3.53，SFT 8k 为 2.80，OPD 8k 为 2.61；老师冲突率 2.8%。
-- **两个评委方向相反的一种可能解释（未验证）**：pairwise 评委只看两条广告、不看商品资料，发现不了与商品冲突的说法。这可能解释方向相反，但结果中没有验证。无论如何，质量和事实准确性都要分开测。
+- **两个评委为什么方向相反**：pairwise 评委只看两条广告、不看商品资料，发现不了与商品冲突的说法。后续检查表明，它也并不偏爱这类广告。在 SFT 两个顺序都赢了 OPD 的商品中，获胜的 SFT 广告在 1k、2k、4k、8k 的冲突比例分别是 10.2%、9.1%、7.8% 和 5.4%，而两个顺序都输掉的 SFT 广告冲突更多。评委只是不会因为冲突扣分，所以质量和事实准确性要分开测（[报告](results/analysis/disagree_test_sft_opd_v1/report.md)）。
+- **这个取舍经得起另外两项检查。** 对八个主要检验做 Holm 校正后，8k 的质量差异和 1k、2k 的冲突差异仍然显著，取舍的两边都还在；2k 的质量差异不再显著，校正后 p 为 0.060（[报告](results/analysis/holm_test_sft_opd_v1/report.md)）。OPD 冲突更少也不是因为说得更少：按词汇层面的代理指标，OPD 广告并不比 SFT 广告空泛；把 OPD 按 SFT 的商品词数量分布重新加权后，冲突差距基本不变（[报告](results/analysis/specificity_test_sft_opd_v1/report.md)）。
 
 2–5 个百分点的差距可能部分甚至全部来自训练随机性，一个种子无法排除。局限性见 [docs/results.zh-CN.md](docs/results.zh-CN.md) 第 6 节和论文。
 
@@ -73,7 +74,7 @@ prompts/        评委 prompt
 metadata/       共享记录格式的 JSON schema
 data/           划分、商品、校准（gold）集、训练数据、test 比较对
 results/        逐条评委结果、统计和报告；训练输出和生成结果
-docs/           方法、报告和论文初稿
+docs/           方法、报告、论文终稿和初稿
 tests/          离线测试
 ```
 

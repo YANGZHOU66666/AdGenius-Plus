@@ -9,7 +9,7 @@ AdGenius+ compares two ways of distilling a large teacher (Qwen3.5-397B) into a 
 
 Both are evaluated with LLM judges that were first calibrated against human labels: a pairwise judge for ad quality, summarized with a Bradley–Terry model, and a rubric judge that checks whether an ad conflicts with the product information (factual accuracy).
 
-📄 Paper (first draft): [docs/AdGenius_first_draft.pdf](docs/AdGenius_first_draft.pdf) · Full test results: [docs/results.md](docs/results.md)
+📄 Paper: [final report](docs/AdGenius_final_report.pdf) · [first draft](docs/AdGenius_first_draft.pdf) · 🎬 Video: [YouTube](https://youtu.be/o89ZWFwIx38) · [Bilibili](https://www.bilibili.com/video/BV1EpCWzoEoq/) · Full test results: [docs/results.md](docs/results.md)
 
 ## Main results
 
@@ -27,7 +27,8 @@ A pair counts as 1 when OPD wins in both judge orders and 0.5 when the two order
 - **Quality favors SFT; factual accuracy favors OPD.** Pairwise point estimates favor SFT at every scale, significantly at 2k and 8k. OPD's point estimate of judged conflicts with the product information is lower at every scale, significantly at 1k and 2k, borderline at 8k and not significant at 4k.
 - **Most of the gain comes from the first 1k products.** Against the untrained student, SFT 1k and OPD 1k win 0.88 and 0.87 of pairs, and the conflict rate drops from 17.9% to 7.7–11.4%. More data still helps overall, but by less, and some steps show no significant change; OPD's conflict rate does not fall significantly even from 1k to 8k.
 - **The teacher is still clearly ahead**: Bradley–Terry score 3.53 versus 2.80 (SFT 8k) and 2.61 (OPD 8k), conflict rate 2.8%.
-- **A possible reason the two judges disagree (not tested)**: the pairwise judge sees only the two ads, not the product, so it cannot catch a claim that conflicts with the product. This may explain the opposite directions, but the results do not test it. Either way, quality and factual accuracy have to be measured separately.
+- **Why the two judges disagree**: the pairwise judge sees only the two ads, not the product, so it cannot catch a claim that conflicts with the product. A follow-up check shows that it does not prefer such ads either. Among products where SFT won both judge orders against OPD, the winning SFT ad conflicts in 10.2%, 9.1%, 7.8% and 5.4% of cases at 1k, 2k, 4k and 8k, while SFT ads that lost both orders conflict more often. The judge simply does not penalize conflicts, so quality and factual accuracy have to be measured separately ([report](results/analysis/disagree_test_sft_opd_v1/report.md)).
+- **The trade-off holds up in two further checks.** With a Holm correction over the eight main tests, quality at 8k and conflicts at 1k and 2k stay significant, so both sides of the trade-off remain; quality at 2k does not, with an adjusted p of 0.060 ([report](results/analysis/holm_test_sft_opd_v1/report.md)). OPD's lower conflict rate is also not explained by saying less: by a lexical proxy OPD ads are not less specific than SFT ads, and matching OPD to SFT's mix of product terms leaves the conflict gap essentially unchanged ([report](results/analysis/specificity_test_sft_opd_v1/report.md)).
 
 Differences of 2–5 points could come partly or entirely from training randomness, which one seed cannot rule out. Limitations are listed in Section 6 of [docs/results.md](docs/results.md) and in the paper.
 
@@ -73,7 +74,7 @@ prompts/        judge prompts
 metadata/       JSON schemas for the shared record formats
 data/           splits, products, calibration (gold) set, training data, test pairs
 results/        per-item judge results, metrics and reports; training outputs and generations
-docs/           methods, reports and the paper draft
+docs/           methods, reports, the final report and the first draft
 tests/          offline tests
 ```
 
